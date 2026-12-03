@@ -620,21 +620,69 @@
     }
   });
 
-  /* ---------- 下载 ---------- */
+  /* ---------- 下载 / 保存 ---------- */
+
+  function exportName() {
+    return state.name.replace(/\.[^.]+$/, '') + '-' + (state.opTag || 'shuffle') + '.png';
+  }
+
+  function hasAndroidBridge() {
+    return !!(window.PSAndroid && typeof window.PSAndroid.beginSave === 'function');
+  }
+
+  /*
+   * WebView 不处理 <a download> 与 blob: URL，点下载毫无反应。
+   * 这里把 PNG 转 base64 分段交给原生侧写入系统相册。
+   */
+  function saveViaAndroid(blob, name) {
+    var reader = new FileReader();
+    reader.onerror = function () {
+      setMeta('读取图像数据失败，请重试。', true);
+    };
+    reader.onload = function () {
+      try {
+        var raw = String(reader.result || '');
+        var b64 = raw.substring(raw.indexOf(',') + 1);
+        var CHUNK = 262144; /* 4 的倍数，保证每段可独立 base64 解码 */
+        window.PSAndroid.beginSave(name);
+        for (var i = 0; i < b64.length; i += CHUNK) {
+          window.PSAndroid.appendChunk(b64.substring(i, i + CHUNK));
+        }
+        var res = String(window.PSAndroid.endSave() || '');
+        if (res.indexOf('ok:') === 0) {
+          setMeta('已保存到相册：Pictures/pixelshuffle/' + name);
+        } else if (res === 'need_permission') {
+          setMeta('需要存储权限：请在系统弹窗中允许，然后再点一次保存。', true);
+        } else {
+          setMeta('保存失败：' + res, true);
+        }
+      } catch (err) {
+        setMeta('保存失败：' + (err && err.message ? err.message : '未知错误'), true);
+      }
+    };
+    reader.readAsDataURL(blob);
+  }
 
   el.downloadBtn.addEventListener('click', function (e) {
     if (!state.current) return;
     e.preventDefault();
+    var name = exportName();
+
     el.canvas.toBlob(function (blob) {
       if (!blob) {
         setMeta('导出失败：浏览器未返回图像数据', true);
         return;
       }
+
+      if (hasAndroidBridge()) {
+        saveViaAndroid(blob, name);
+        return;
+      }
+
       var url = URL.createObjectURL(blob);
       var a = document.createElement('a');
       a.href = url;
-      a.download =
-        state.name.replace(/\.[^.]+$/, '') + '-' + (state.opTag || 'shuffle') + '.png';
+      a.download = name;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -643,6 +691,10 @@
       }, 4000);
     }, 'image/png');
   });
+
+  if (hasAndroidBridge()) {
+    el.downloadBtn.textContent = '保存到相册';
+  }
 
   refreshButtons();
 })();

@@ -5,7 +5,7 @@
 纯前端实现，无后端、无第三方依赖。所有计算在设备本地完成，图片不会离开手机或电脑。
 
 - 网页版：<https://dragonxash.github.io/pixelshuffle/>
-- 安卓安装包：[`dist/pixelshuffle-1.1.apk`](dist/pixelshuffle-1.1.apk)
+- 安卓安装包：[`dist/pixelshuffle-1.2.apk`](dist/pixelshuffle-1.2.apk)
 - 离线单文件：[`pixelshuffle-offline.html`](pixelshuffle-offline.html)
 
 ## 三种用法
@@ -27,16 +27,21 @@
 
 | 形态 | 说明 |
 | --- | --- |
-| `dist/pixelshuffle-1.1.apk` | WebView 壳 + 内联页面，约 37 KB，`minSdk 24`（Android 7.0+），不申请任何权限、不联网 |
+| `dist/pixelshuffle-1.2.apk` | WebView 壳 + 内联页面，约 41 KB，`minSdk 24`（Android 7.0+），不联网。仅 Android 9 及以下保存到相册时需要存储权限；Android 10+ 零权限 |
 | `pixelshuffle-offline.html` | 单个 HTML 文件，内联全部 CSS/JS 与 Worker，任何设备双击/打开即用，无需联网 |
 
 APK 通过 adb 安装：
 
 ```sh
-adb install -r dist/pixelshuffle-1.1.apk
+adb install -r dist/pixelshuffle-1.2.apk
 ```
 
 或将 APK 传到手机后点击安装，需在系统设置中允许「安装未知来源应用」。APK 使用 debug 证书签名，仅供自用与内部分发。
+
+APP 内的两个行为与网页版不同：
+
+- **选择图片**：先弹「从相册选择 / 从文件选择」，分别走系统相册（`ACTION_PICK`）与文档选择器（`ACTION_OPEN_DOCUMENT`）。WebView 默认不实现文件选择器，由 `PickerChromeClient.onShowFileChooser` 接管。
+- **保存结果**：按钮显示为「保存到相册」，写入 `Pictures/pixelshuffle/`。WebView 不处理 `<a download>` 与 `blob:` 下载，因此走 `SaveBridge` 把 PNG 的 base64 分段传给原生侧，由 `MediaStore` 落盘。
 
 ## 算法
 

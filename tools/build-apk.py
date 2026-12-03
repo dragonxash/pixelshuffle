@@ -21,7 +21,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ANDROID = os.path.join(ROOT, "android")
 BUILD = os.path.join(ANDROID, "build")
 DIST = os.path.join(ROOT, "dist")
-VERSION = "1.1"
+VERSION = "1.2"
 DENSITIES = {
     "mdpi": 48,
     "hdpi": 72,
@@ -120,9 +120,10 @@ def compile_java(sdk_bt, platform):
             "-encoding", "UTF-8",
             # 必须用 Java 8 字节码：-target 11 会生成 NestHost 属性，
             # build-tools 34 自带的 d8 8.2.2 处理「匿名类 + NestHost」会 NPE。
+            # 不能加 -bootclasspath android.jar：那样 javac 找不到
+            # java.lang.invoke.LambdaMetafactory，源码里的 lambda 无法编译。
             "-source", "8",
             "-target", "8",
-            "-bootclasspath", platform,
             "-classpath", platform,
             "-nowarn",
             "-d", classes,
