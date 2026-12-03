@@ -5,7 +5,7 @@
 纯前端实现，无后端、无第三方依赖。所有计算在设备本地完成，图片不会离开手机或电脑。
 
 - 网页版：<https://dragonxash.github.io/pixelshuffle/>
-- 安卓安装包：[`dist/pixelshuffle-1.2.apk`](dist/pixelshuffle-1.2.apk)
+- 安卓安装包：[`dist/pixelshuffle-1.3.apk`](dist/pixelshuffle-1.3.apk)
 - 离线单文件：[`pixelshuffle-offline.html`](pixelshuffle-offline.html)
 
 ## 三种用法
@@ -27,13 +27,13 @@
 
 | 形态 | 说明 |
 | --- | --- |
-| `dist/pixelshuffle-1.2.apk` | WebView 壳 + 内联页面，约 41 KB，`minSdk 24`（Android 7.0+），不联网。仅 Android 9 及以下保存到相册时需要存储权限；Android 10+ 零权限 |
+| `dist/pixelshuffle-1.3.apk` | WebView 壳 + 内联页面，约 45 KB，`minSdk 24`（Android 7.0+），不联网。仅 Android 9 及以下保存到相册时需要存储权限；Android 10+ 零权限 |
 | `pixelshuffle-offline.html` | 单个 HTML 文件，内联全部 CSS/JS 与 Worker，任何设备双击/打开即用，无需联网 |
 
 APK 通过 adb 安装：
 
 ```sh
-adb install -r dist/pixelshuffle-1.2.apk
+adb install -r dist/pixelshuffle-1.3.apk
 ```
 
 或将 APK 传到手机后点击安装，需在系统设置中允许「安装未知来源应用」。APK 使用 debug 证书签名，仅供自用与内部分发。
@@ -42,6 +42,18 @@ APP 内的两个行为与网页版不同：
 
 - **选择图片**：先弹「从相册选择 / 从文件选择」，分别走系统相册（`ACTION_PICK`）与文档选择器（`ACTION_OPEN_DOCUMENT`）。WebView 默认不实现文件选择器，由 `PickerChromeClient.onShowFileChooser` 接管。
 - **保存结果**：按钮显示为「保存到相册」，写入 `Pictures/pixelshuffle/`。WebView 不处理 `<a download>` 与 `blob:` 下载，因此走 `SaveBridge` 把 PNG 的 base64 分段传给原生侧，由 `MediaStore` 落盘。
+
+## 批量处理
+
+一次选择或拖入多张图片（最多 20 张）会进入队列模式：
+
+- 同一组算法 / 种子 / 轮数套用到队列里每一张，串行处理，逐张显示状态与体积
+- 批量模式下单张像素上限降为 400 万（单图是 900 万），避免多张同时驻留内存
+- 导出方式按平台自动切换：
+  - 网页版 → 打包成一个 ZIP 下载（store 模式，PNG 原样存放，不做二次压缩）
+  - APP → 逐张写入相册 `Pictures/pixelshuffle/`
+
+队列里的缩略图用 `URL.createObjectURL` 生成，清空队列时会一并释放。
 
 ## 算法
 
@@ -114,6 +126,15 @@ node test/roundtrip.mjs
 | `browser-selftest.html` | 真实 Worker 通路 + ImageData/Canvas 往返，21 项断言 |
 | `effect-grid.html` | 八种算法的视觉效果并排比对 |
 | `layout-probe.html` | 指定宽度下测量横向溢出元素，排查移动端适配 |
+| `batch-probe.html` | 批量端到端：构造两张 PNG 触发 drop，验证队列计数与完成状态 |
+| `single-probe.html` | 单图回归：确认批量分流没有破坏原有单图流程 |
+| `click-probe.html` | 「选择图片」按钮的点击链路，断言 input 未被 `display:none` 隐藏 |
+
+ZIP 写入器另有独立测试，用 Python 的 `zipfile` 做外部校验：
+
+```sh
+node test/zip-test.mjs
+```
 
 ```sh
 python test/serve_selftest.py 8788

@@ -2,7 +2,7 @@
  * pixelshuffle service worker
  * 改动前端资源后请把 VERSION 加一，否则老用户会继续用缓存。
  */
-const VERSION = 'v3';
+const VERSION = 'v4';
 const CACHE = `pixelshuffle-${VERSION}`;
 
 const CORE = [
@@ -11,6 +11,7 @@ const CORE = [
   './manifest.webmanifest',
   './assets/styles.css',
   './assets/algorithms.js',
+  './assets/zip.js',
   './assets/app.js',
   './assets/worker.js',
   './assets/icon-192.png',

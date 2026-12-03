@@ -98,8 +98,17 @@
         </div>
       </div>
 
+      <div class="queue" id="queue" hidden>
+        <div class="queue-head">
+          <span id="queueSummary">队列为空</span>
+          <button class="link-btn" id="queueClear" type="button">清空队列</button>
+        </div>
+        <ol class="queue-list" id="queueList"></ol>
+        <p class="queue-tip">一次最多 20 张，按当前算法 / 种子 / 轮数逐张处理；批量模式下单张上限降为 400 万像素以控制内存。</p>
+      </div>
+
       <div class="actions">
-        <input id="fileInput" class="sr-only" type="file" accept="image/*" tabindex="-1" aria-hidden="true">
+        <input id="fileInput" class="sr-only" type="file" accept="image/*" multiple tabindex="-1" aria-hidden="true">
         <button class="btn primary" id="pickBtn" type="button">选择图片</button>
         <button class="btn" id="sampleBtn" type="button">载入示例</button>
         <button class="btn" id="encodeBtn" type="button" disabled>混淆</button>
@@ -158,6 +167,7 @@
 </footer>
 
 <script src="assets/algorithms.js"></script>
+<script src="assets/zip.js"></script>
 <script src="assets/app.js"></script>
 </body>
 </html>

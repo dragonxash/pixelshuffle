@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><title>single probe</title></head>
+<body>
+<pre id="out">probing…</pre>
+<iframe id="frame" src="../pixelshuffle-offline.html" width="440" height="900" style="border:0"></iframe>
+<script>
+/* 单图流程回归：拖入一张图应进入单图模式，混淆后标签与下载按钮正确 */
+(function () {
+  var frame = document.getElementById('frame');
+
+  function send(text) {
+    document.getElementById('out').textContent = text;
+    fetch('http://127.0.0.1:8788/__result', { method: 'POST', body: text }).catch(function () {});
+  }
+
+  frame.addEventListener('load', function () { setTimeout(run, 500); });
+
+  async function run() {
+    try {
+      var doc = frame.contentDocument;
+      var W = frame.contentWindow;
+      if (!doc) { send('RESULT no-content-document'); return; }
+
+      var cv = document.createElement('canvas');
+      cv.width = 140; cv.height = 100;
+      var c = cv.getContext('2d');
+      c.fillStyle = '#0ea5e9'; c.fillRect(0, 0, 140, 100);
+      c.fillStyle = '#fff'; c.fillRect(10, 10, 30, 30);
+
+      var blob = await new Promise(function (r) { cv.toBlob(r, 'image/png'); });
+      var file = new W.File([blob], '单张.png', { type: 'image/png' });
+
+      var dt = new W.DataTransfer();
+      dt.items.add(file);
+      doc.getElementById('dropzone').dispatchEvent(new W.DragEvent('drop', {
+        bubbles: true, cancelable: true, dataTransfer: dt
+      }));
+
+      await new Promise(function (r) { setTimeout(r, 600); });
+
+      var lines = ['RESULT'];
+      lines.push('queueHidden=' + doc.getElementById('queue').hidden);
+      lines.push('previewHidden=' + doc.getElementById('previewWrap').hidden);
+      lines.push('tag=' + doc.getElementById('previewTag').textContent);
+      lines.push('encodeText=' + doc.getElementById('encodeBtn').textContent);
+      lines.push('downloadHidden=' + doc.getElementById('downloadBtn').hidden);
+
+      doc.getElementById('encodeBtn').click();
+
+      var deadline = Date.now() + 15000;
+      while (Date.now() < deadline) {
+        if (doc.getElementById('previewTag').textContent.indexOf('已混淆') >= 0) break;
+        await new Promise(function (r) { setTimeout(r, 250); });
+      }
+
+      var tag = doc.getElementById('previewTag').textContent;
+      var dl = doc.getElementById('downloadBtn');
+      lines.push('afterTag=' + tag);
+      lines.push('afterDownloadHidden=' + dl.hidden);
+      lines.push('afterDownloadText=' + dl.textContent);
+
+      var pass = doc.getElementById('queue').hidden === true &&
+        doc.getElementById('previewWrap').hidden === false &&
+        tag.indexOf('已混淆') >= 0 &&
+        dl.hidden === false;
+      lines.push(pass ? 'ALLPASS' : 'FAIL');
+      send(lines.join('\n'));
+    } catch (err) {
+      send('RESULT error ' + (err && err.message ? err.message : String(err)));
+    }
+  }
+})();
+</script>
+</body>
+</html>

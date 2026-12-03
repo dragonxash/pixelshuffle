@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><title>batch probe</title></head>
+<body>
+<pre id="out">probing…</pre>
+<iframe id="frame" src="../pixelshuffle-offline.html" width="440" height="900" style="border:0"></iframe>
+<script>
+/*
+ * 批量流程端到端验证：构造两张 PNG → 触发 drop → 点「全部混淆」→ 等队列全部完成。
+ * 读取的是真实 DOM 状态，不依赖内部变量。
+ */
+(function () {
+  var frame = document.getElementById('frame');
+
+  function send(text) {
+    document.getElementById('out').textContent = text;
+    fetch('http://127.0.0.1:8788/__result', { method: 'POST', body: text }).catch(function () {});
+  }
+
+  function makePngFile(W, name, w, h, color) {
+    return new Promise(function (resolve) {
+      var cv = document.createElement('canvas');
+      cv.width = w;
+      cv.height = h;
+      var c = cv.getContext('2d');
+      c.fillStyle = color;
+      c.fillRect(0, 0, w, h);
+      c.fillStyle = '#ffffff';
+      c.fillRect(8, 8, 24, 24);
+      cv.toBlob(function (blob) {
+        resolve(new W.File([blob], name, { type: 'image/png' }));
+      }, 'image/png');
+    });
+  }
+
+  frame.addEventListener('load', function () {
+    setTimeout(run, 500);
+  });
+
+  async function run() {
+    try {
+      var doc = frame.contentDocument;
+      var W = frame.contentWindow;
+      if (!doc) {
+        send('RESULT no-content-document (需要 --allow-file-access-from-files)');
+        return;
+      }
+
+      var files = [
+        await makePngFile(W, '第一张.png', 120, 90, '#2563eb'),
+        await makePngFile(W, 'second.png', 100, 80, '#e24b4a')
+      ];
+
+      var dt = new W.DataTransfer();
+      files.forEach(function (f) { dt.items.add(f); });
+
+      var drop = new W.DragEvent('drop', {
+        bubbles: true,
+        cancelable: true,
+        dataTransfer: dt
+      });
+      doc.getElementById('dropzone').dispatchEvent(drop);
+
+      await new Promise(function (r) { setTimeout(r, 400); });
+
+      var items = doc.querySelectorAll('.queue-item');
+      var lines = ['RESULT', 'queueItems=' + items.length];
+
+      if (items.length !== 2) {
+        lines.push('FAIL 期望 2 个队列项');
+        send(lines.join(' '));
+        return;
+      }
+
+      var btn = doc.getElementById('encodeBtn');
+      lines.push('btnText=' + btn.textContent);
+      lines.push('btnDisabled=' + btn.disabled);
+      btn.click();
+
+      var deadline = Date.now() + 25000;
+      var summary = '';
+      while (Date.now() < deadline) {
+        summary = doc.getElementById('queueSummary').textContent;
+        if (summary.indexOf('已完成 2 张') >= 0) break;
+        if (doc.getElementById('meta').textContent.indexOf('批量完成') >= 0) break;
+        await new Promise(function (r) { setTimeout(r, 300); });
+      }
+
+      var statuses = [];
+      doc.querySelectorAll('.queue-status').forEach(function (node) {
+        statuses.push((node.className.indexOf('is-done') >= 0 ? 'done' : node.className.indexOf('is-error') >= 0 ? 'error' : 'other') + ':' + node.textContent.slice(0, 24));
+      });
+
+      lines.push('summary=' + summary.replace(/\s+/g, '_'));
+      lines.push('statuses=' + statuses.join('|'));
+      lines.push('downloadText=' + doc.getElementById('downloadBtn').textContent);
+      lines.push('downloadHidden=' + doc.getElementById('downloadBtn').hidden);
+
+      var okCount = statuses.filter(function (s) { return s.indexOf('done:') === 0; }).length;
+      lines.push(okCount === 2 ? 'ALLPASS' : 'FAIL(' + okCount + '/2)');
+      send(lines.join('\n'));
+    } catch (err) {
+      send('RESULT error ' + (err && err.message ? err.message : String(err)));
+    }
+  }
+})();
+</script>
+</body>
+</html>

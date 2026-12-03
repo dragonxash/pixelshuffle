@@ -20,10 +20,16 @@ def main():
     html = read("index.html")
     css = read("assets/styles.css")
     algo = read("assets/algorithms.js")
+    zipjs = read("assets/zip.js")
     app = read("assets/app.js")
     worker = read("assets/worker.js")
 
-    if "</script" in algo or "</script" in app or "</style" in css:
+    if (
+        "</script" in algo
+        or "</script" in zipjs
+        or "</script" in app
+        or "</style" in css
+    ):
         raise SystemExit("资源里出现了会截断内联块的字符串，需要转义后再打包")
 
     # Worker 源码 = 算法 + Worker 本体（去掉 importScripts）
@@ -48,6 +54,10 @@ def main():
     html = html.replace(
         '<script src="assets/algorithms.js"></script>',
         "<script>\n" + algo + "\n</script>\n" + bootstrap,
+    )
+    html = html.replace(
+        '<script src="assets/zip.js"></script>',
+        "<script>\n" + zipjs + "\n</script>",
     )
     html = html.replace(
         '<script src="assets/app.js"></script>',
