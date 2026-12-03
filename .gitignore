@@ -23,3 +23,6 @@ Thumbs.db
 
 # apksigner v4 签名（v2/v3 已内含，无需提交）
 *.idsig
+
+# ZIP 测试产物
+test/_zip_*
