@@ -3,6 +3,9 @@
  */
 importScripts('algorithms.js');
 
+/* 握手：主线程据此判断 Worker 是否真的可用，不可用则降级到主线程 */
+self.postMessage({ type: 'ready' });
+
 function fail(err) {
   self.postMessage({
     type: 'error',

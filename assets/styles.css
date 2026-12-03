@@ -199,7 +199,7 @@ body {
   gap: 14px;
 }
 
-.field { display: flex; flex-direction: column; gap: 6px; }
+.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 
 .field > span {
   font-size: 12.5px;
@@ -210,6 +210,7 @@ body {
 .field select,
 .field input {
   width: 100%;
+  min-width: 0; /* grid 1fr 的 min 是 auto，input 固有宽度会把列撑破手机屏 */
   height: 38px;
   padding: 0 10px;
   border-radius: var(--radius-sm);
@@ -237,7 +238,7 @@ body {
   min-height: 1.6em;
 }
 
-.stage { margin-top: 16px; }
+.stage { margin-top: 16px; min-width: 0; }
 
 .dropzone {
   display: flex;
@@ -258,8 +259,13 @@ body {
   transition: border-color 0.15s, background 0.15s, color 0.15s;
 }
 
-.dropzone strong { color: var(--text); font-size: 15px; font-weight: 550; }
-.dropzone small { max-width: 460px; font-size: 12.5px; line-height: 1.6; }
+.dropzone strong { color: var(--text); font-size: 15px; font-weight: 550; max-width: 100%; }
+.dropzone small {
+  /* flex 交叉轴上子项按 max-content 计算，必须显式收进容器，否则会撑宽页面 */
+  max-width: min(460px, 100%);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
 .dropzone:hover,
 .dropzone:focus-visible { border-color: var(--brand); color: var(--brand); outline: none; }
 .dropzone.dragover {
@@ -556,9 +562,18 @@ code {
   .field-narrow { grid-column: span 2; }
   .tool-card { padding: 16px; }
   .dropzone { min-height: 220px; padding: 20px; }
+  .btn { height: 44px; }
+  .field select,
+  .field input { height: 44px; }
   .btn.download { margin-left: 0; width: 100%; }
   .nav { gap: 16px; }
   .section { padding: 40px 20px 0; }
+}
+
+/* 安装为应用后（PWA standalone）：避开刘海与手势条 */
+@media (display-mode: standalone) {
+  .site-header { padding-top: env(safe-area-inset-top); }
+  .site-footer { padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
 }
 
 @media (prefers-reduced-motion: reduce) {

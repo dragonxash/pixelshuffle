@@ -40,7 +40,8 @@
     current: null,
     name: 'image',
     busy: false,
-    lastMs: 0
+    lastMs: 0,
+    pending: null
   };
 
   var worker = null;
@@ -176,13 +177,71 @@
 
   function ensureWorker() {
     if (worker) return worker;
-    worker = new Worker('assets/worker.js');
+    /* 单文件离线版在 file:// 下无法用 Worker，构建时置 __PS_NO_WORKER__ 走主线程 */
+    if (window.__PS_NO_WORKER__) return null;
+
+    try {
+      worker = new Worker(window.__PS_WORKER_URL__ || 'assets/worker.js');
+    } catch (_e) {
+      worker = null;
+      return null;
+    }
+
     worker.onmessage = onWorkerMessage;
     worker.onerror = function (e) {
-      finishBusy();
-      setMeta('处理线程出错：' + (e.message || '未知错误'), true);
+      /* Worker 加载失败（多见于 file:// 打开的单文件版）：终止并退回主线程 */
+      if (worker) {
+        worker.terminate();
+        worker = null;
+      }
+      var pending = state.pending;
+      state.pending = null;
+      if (pending) {
+        setMeta('Worker 不可用，已切换为主线程处理（大图会短暂卡顿）…');
+        processMainThread(
+          pending.payload,
+          pending.algo,
+          pending.seed,
+          pending.rounds,
+          pending.direction
+        );
+      } else {
+        finishBusy();
+        setMeta('处理线程出错：' + (e.message || '未知错误'), true);
+      }
     };
     return worker;
+  }
+
+  /* 主线程兜底：界面会短暂冻结，仅用于不支持 Worker 的离线场景 */
+  function processMainThread(payload, algo, seedValue, rounds, direction) {
+    setTimeout(function () {
+      try {
+        var t0 = Date.now();
+        var built = FQ.buildPerm({ algo: algo, seed: seedValue, rounds: rounds, w: state.w, h: state.h });
+        var out = new Uint32Array(state.w * state.h);
+        var onProgress = function (done, total) {
+          onWorkerMessage({
+            data: { type: 'progress', phase: 'apply', pct: Math.round((done / total) * 100) }
+          });
+        };
+
+        if (algo === 'channel') {
+          var k = direction === 'decode' ? (3 - built.channelShift) % 3 : built.channelShift;
+          FQ.applyChannelShift(payload, k, out, onProgress);
+        } else if (direction === 'decode') {
+          FQ.applyPermInverse(payload, built.perm, out, onProgress);
+        } else {
+          FQ.applyPerm(payload, built.perm, out, onProgress);
+        }
+
+        onWorkerMessage({ data: { type: 'done', buffer: out.buffer, ms: Date.now() - t0 } });
+      } catch (err) {
+        onWorkerMessage({
+          data: { type: 'error', message: err && err.message ? err.message : String(err) }
+        });
+      }
+    }, 30);
   }
 
   function onWorkerMessage(e) {
@@ -196,12 +255,14 @@
     }
 
     if (msg.type === 'error') {
+      state.pending = null;
       finishBusy();
       setMeta('失败：' + msg.message, true);
       return;
     }
 
     if (msg.type === 'done') {
+      state.pending = null;
       state.current = new Uint32Array(msg.buffer);
       state.lastMs = msg.ms;
       finishBusy();
@@ -284,8 +345,17 @@
     startBusy();
     setMeta('正在处理 ' + state.w + '×' + state.h + '（' + payload.length + ' 像素）…');
 
-    ensureWorker().postMessage(
-      {
+    var w = ensureWorker();
+    if (w) {
+      /* 不转移 buffer：Worker 万一加载失败，主线程还能用同一份数据重试 */
+      state.pending = {
+        payload: payload,
+        algo: algo,
+        seed: el.seed.value,
+        rounds: rounds,
+        direction: direction
+      };
+      w.postMessage({
         type: 'process',
         w: state.w,
         h: state.h,
@@ -294,9 +364,10 @@
         seed: el.seed.value,
         rounds: rounds,
         direction: direction
-      },
-      [payload.buffer]
-    );
+      });
+    } else {
+      processMainThread(payload, algo, el.seed.value, rounds, direction);
+    }
   }
 
   el.encodeBtn.addEventListener('click', function () {

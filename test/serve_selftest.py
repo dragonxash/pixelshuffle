@@ -4,6 +4,15 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 
 class Handler(SimpleHTTPRequestHandler):
+    def end_headers(self):
+        # 允许 file:// 页面（Origin: null）把自测结果回传
+        self.send_header("Access-Control-Allow-Origin", "*")
+        super().end_headers()
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.end_headers()
+
     def do_POST(self):
         if self.path != "/__result":
             self.send_error(404)

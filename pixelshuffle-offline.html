@@ -1,0 +1,1882 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>像素置换 · 可逆图片混淆工具</title>
+<meta name="description" content="基于空间填充曲线与随机置换的图片混淆 / 解混淆工具，纯前端 Canvas 处理，不上传服务器，支持 8 种可逆算法与多轮叠加。">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f5f6f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1116" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="像素置换">
+<meta property="og:title" content="像素置换 · 可逆图片混淆工具">
+<meta property="og:description" content="纯前端、可逆、不上传。8 种像素置换算法，参数一致即可完整还原。">
+<meta property="og:type" content="website">
+<style>
+:root {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --surface-2: #f2f4f7;
+  --text: #16181d;
+  --text-2: #5b6470;
+  --text-3: #8b929d;
+  --border: #e4e7ec;
+  --border-strong: #d3d8e0;
+  --brand: #2563eb;
+  --brand-soft: #eaf0ff;
+  --brand-ink: #ffffff;
+  --danger: #d92d20;
+  --ok: #067647;
+  --radius-lg: 16px;
+  --radius: 12px;
+  --radius-sm: 8px;
+  --shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 10px 28px -18px rgba(16, 24, 40, 0.28);
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+[data-theme="dark"] {
+  --bg: #0e1116;
+  --surface: #161a21;
+  --surface-2: #1d222b;
+  --text: #e9ecf2;
+  --text-2: #9aa3b2;
+  --text-3: #6e7787;
+  --border: #272d38;
+  --border-strong: #353d4b;
+  --brand: #5b8cff;
+  --brand-soft: #1b2740;
+  --brand-ink: #0a0d13;
+  --danger: #ff7b72;
+  --ok: #56d364;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 14px 36px -20px rgba(0, 0, 0, 0.7);
+}
+
+* { box-sizing: border-box; }
+
+/* 组件类设置了 display，会盖掉 UA 的 [hidden]{display:none}，这里显式兜住 */
+[hidden] { display: none !important; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  font-size: 15px;
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+}
+
+.wrap {
+  width: 100%;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+/* ---------- header ---------- */
+
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: saturate(150%) blur(12px);
+  border-bottom: 1px solid var(--border);
+}
+
+.header-inner {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  height: 58px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--text);
+  text-decoration: none;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.brand-mark {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background:
+    linear-gradient(135deg, var(--brand) 0 50%, transparent 50% 100%),
+    linear-gradient(315deg, var(--brand) 0 50%, transparent 50% 100%);
+  opacity: 0.9;
+}
+
+.nav {
+  display: flex;
+  gap: 22px;
+  margin-left: auto;
+}
+
+.nav a {
+  color: var(--text-2);
+  text-decoration: none;
+  font-size: 14px;
+  padding: 4px 0;
+  border-bottom: 1.5px solid transparent;
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.nav a:hover { color: var(--text); border-bottom-color: var(--border-strong); }
+
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-2);
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+
+.icon-btn:hover { color: var(--text); border-color: var(--border-strong); }
+
+/* ---------- hero ---------- */
+
+.hero { padding: 72px 20px 40px; }
+
+.eyebrow {
+  margin: 0 0 14px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--brand);
+}
+
+.hero h1 {
+  margin: 0 0 18px;
+  font-size: clamp(2rem, 5.2vw, 3.1rem);
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  font-weight: 650;
+}
+
+.hero h1 span {
+  color: var(--text-3);
+  font-weight: 400;
+}
+
+.lede {
+  margin: 0;
+  max-width: 640px;
+  color: var(--text-2);
+  font-size: 16px;
+}
+
+.lede strong { color: var(--text); font-weight: 600; }
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+  margin: 24px 0 0;
+  padding: 0;
+}
+
+.badges li {
+  font-size: 12.5px;
+  color: var(--text-2);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 4px 12px;
+}
+
+/* ---------- tool card ---------- */
+
+.tool-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  padding: 22px;
+}
+
+.params {
+  display: grid;
+  grid-template-columns: 1.4fr 1.4fr 0.7fr;
+  gap: 14px;
+}
+
+.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+
+.field > span {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.field select,
+.field input {
+  width: 100%;
+  min-width: 0; /* grid 1fr 的 min 是 auto，input 固有宽度会把列撑破手机屏 */
+  height: 38px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 14px;
+  font-family: inherit;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.field input[type="number"] { font-variant-numeric: tabular-nums; }
+
+.field select:focus,
+.field input:focus {
+  outline: none;
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 18%, transparent);
+}
+
+.hint {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--text-2);
+  min-height: 1.6em;
+}
+
+.stage { margin-top: 16px; min-width: 0; }
+
+.dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 280px;
+  padding: 28px;
+  border: 1.5px dashed var(--border-strong);
+  border-radius: var(--radius);
+  background:
+    radial-gradient(color-mix(in srgb, var(--text-3) 22%, transparent) 1px, transparent 1px) 0 0 / 16px 16px,
+    var(--surface-2);
+  color: var(--text-3);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+
+.dropzone strong { color: var(--text); font-size: 15px; font-weight: 550; max-width: 100%; }
+.dropzone small {
+  /* flex 交叉轴上子项按 max-content 计算，必须显式收进容器，否则会撑宽页面 */
+  max-width: min(460px, 100%);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+.dropzone:hover,
+.dropzone:focus-visible { border-color: var(--brand); color: var(--brand); outline: none; }
+.dropzone.dragover {
+  border-color: var(--brand);
+  border-style: solid;
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.preview {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 200px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background:
+    linear-gradient(45deg, var(--surface-2) 25%, transparent 25%) 0 0 / 18px 18px,
+    linear-gradient(-45deg, var(--surface-2) 25%, transparent 25%) 0 9px / 18px 18px,
+    linear-gradient(45deg, transparent 75%, var(--surface-2) 75%) 9px -9px / 18px 18px,
+    linear-gradient(-45deg, transparent 75%, var(--surface-2) 75%) -9px 0 / 18px 18px,
+    var(--surface);
+}
+
+.preview canvas {
+  display: block;
+  max-width: 100%;
+  max-height: min(62vh, 620px);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 4px 16px -8px rgba(0, 0, 0, 0.35);
+}
+
+.tag {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--brand-ink);
+  background: var(--brand);
+  border-radius: 999px;
+  padding: 3px 10px;
+}
+
+.tag.is-enc { background: var(--danger); color: #fff; }
+
+.progress { margin-top: 14px; }
+
+.bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.bar i {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: var(--brand);
+  transition: width 0.12s linear;
+}
+
+.progress-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 7px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.link-btn {
+  border: 0;
+  background: none;
+  color: var(--brand);
+  font: inherit;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-top: 16px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+  font-family: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, color 0.15s, opacity 0.15s;
+}
+
+.btn:hover:not(:disabled) { border-color: var(--brand); color: var(--brand); }
+
+.btn:disabled { opacity: 0.42; cursor: not-allowed; }
+
+.btn.primary {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: var(--brand-ink);
+}
+
+.btn.primary:hover:not(:disabled) { filter: brightness(1.06); color: var(--brand-ink); }
+
+.btn.ghost { border-color: transparent; background: transparent; color: var(--text-2); }
+.btn.ghost:hover:not(:disabled) { color: var(--text); background: var(--surface-2); border-color: transparent; }
+
+.btn.download { margin-left: auto; }
+
+.meta {
+  margin: 14px 0 0;
+  padding-top: 13px;
+  border-top: 1px solid var(--border);
+  font-size: 12.5px;
+  color: var(--text-3);
+  font-family: var(--mono);
+  word-break: break-all;
+}
+
+/* ---------- sections ---------- */
+
+.section { padding: 56px 20px 0; }
+
+.section h2 {
+  margin: 0 0 10px;
+  font-size: 22px;
+  letter-spacing: -0.015em;
+  font-weight: 600;
+}
+
+.section-lede {
+  margin: 0 0 24px;
+  max-width: 720px;
+  color: var(--text-2);
+  font-size: 14.5px;
+}
+
+code {
+  font-family: var(--mono);
+  font-size: 0.9em;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 1px 5px;
+}
+
+.algo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 12px;
+}
+
+.algo-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+}
+
+.algo-card h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.algo-card p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.algo-card .idx {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--brand);
+  background: var(--brand-soft);
+  border-radius: 5px;
+  padding: 1px 6px;
+}
+
+.algo-card .badge {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  color: var(--text-3);
+  flex: none;
+}
+
+.badge-medium {
+  color: var(--brand);
+  border-color: color-mix(in srgb, var(--brand) 45%, transparent);
+  background: var(--brand-soft);
+}
+
+.badge-high {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+  background: color-mix(in srgb, var(--danger) 9%, transparent);
+}
+
+.note {
+  margin-top: 20px;
+  padding: 18px 20px;
+  border-left: 3px solid var(--brand);
+  background: var(--surface);
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.note h3 { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+.note p { margin: 0; font-size: 13.5px; color: var(--text-2); }
+
+.faq { border-top: 1px solid var(--border); }
+
+.faq details {
+  border-bottom: 1px solid var(--border);
+  padding: 14px 2px;
+}
+
+.faq summary {
+  cursor: pointer;
+  font-weight: 550;
+  font-size: 14.5px;
+  list-style: none;
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.faq summary::-webkit-details-marker { display: none; }
+
+.faq summary::after {
+  content: "+";
+  color: var(--text-3);
+  font-weight: 400;
+}
+
+.faq details[open] summary::after { content: "−"; }
+
+.faq details p {
+  margin: 10px 0 2px;
+  max-width: 760px;
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+
+/* ---------- footer ---------- */
+
+.site-footer {
+  margin-top: 64px;
+  border-top: 1px solid var(--border);
+  padding: 22px 0 40px;
+}
+
+.footer-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.footer-inner p { margin: 0; }
+.muted { color: var(--text-3); font-size: 12.5px; }
+
+/* ---------- responsive ---------- */
+
+@media (max-width: 720px) {
+  .hero { padding: 48px 20px 32px; }
+  .params { grid-template-columns: 1fr 1fr; }
+  .field-narrow { grid-column: span 2; }
+  .tool-card { padding: 16px; }
+  .dropzone { min-height: 220px; padding: 20px; }
+  .btn { height: 44px; }
+  .field select,
+  .field input { height: 44px; }
+  .btn.download { margin-left: 0; width: 100%; }
+  .nav { gap: 16px; }
+  .section { padding: 40px 20px 0; }
+}
+
+/* 安装为应用后（PWA standalone）：避开刘海与手势条 */
+@media (display-mode: standalone) {
+  .site-header { padding-top: env(safe-area-inset-top); }
+  .site-footer { padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  * { transition: none !important; }
+}
+
+</style>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232563eb'/%3E%3Cg fill='%23fff'%3E%3Crect x='7' y='7' width='8' height='8' rx='1.5'/%3E%3Crect x='17' y='7' width='8' height='8' rx='1.5' opacity='.65'/%3E%3Crect x='7' y='17' width='8' height='8' rx='1.5' opacity='.65'/%3E%3Crect x='17' y='17' width='8' height='8' rx='1.5'/%3E%3C/g%3E%3C/svg%3E">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="#top">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span>像素置换</span>
+    </a>
+    <nav class="nav" aria-label="主导航">
+      <a href="#tool">工具</a>
+      <a href="#algorithms">算法</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <button class="icon-btn" id="themeToggle" type="button" aria-label="切换深浅色">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <path d="M20.3 15.3A9 9 0 0 1 8.7 3.7 9 9 0 1 0 20.3 15.3z" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </button>
+  </div>
+</header>
+
+<main id="top">
+
+  <section class="hero wrap">
+    <p class="eyebrow">纯本地处理 · 可逆 · 无上传</p>
+    <h1>把图片像素<span>重新排一遍</span></h1>
+    <p class="lede">八种可逆置换算法，让画面在保留像素数据的前提下变得不可读；参数一致即可<strong>逐像素完整还原</strong>。全部计算在浏览器内完成。</p>
+    <ul class="badges">
+      <li>不上传服务器</li>
+      <li>无损 PNG 输出</li>
+      <li>900 万像素以内不降质</li>
+    </ul>
+  </section>
+
+  <section class="wrap" id="tool">
+    <div class="card tool-card">
+
+      <div class="params">
+        <label class="field">
+          <span>混淆算法</span>
+          <select id="algoSelect"></select>
+        </label>
+        <label class="field">
+          <span>密码 / 种子</span>
+          <input id="seedInput" type="text" autocomplete="off" spellcheck="false" placeholder="可留空，密码模式建议填写">
+        </label>
+        <label class="field field-narrow">
+          <span>轮数</span>
+          <input id="roundInput" type="number" min="1" max="5" step="1" value="1">
+        </label>
+      </div>
+
+      <p class="hint" id="algoHint"></p>
+
+      <div class="stage">
+        <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="选择或拖入图片">
+          <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M3.5 15v3A2.5 2.5 0 0 0 6 20.5h12a2.5 2.5 0 0 0 2.5-2.5v-3" stroke-linecap="round"/>
+          </svg>
+          <strong>点击选择，或把图片拖到这里</strong>
+          <small>支持浏览器可解码的格式；超过 900 万像素或单边 4000 像素会自动等比缩小并提示</small>
+        </div>
+
+        <div class="preview" id="previewWrap" hidden>
+          <canvas id="canvas"></canvas>
+          <span class="tag" id="previewTag">原图</span>
+        </div>
+
+        <div class="progress" id="progressWrap" hidden>
+          <div class="bar"><i id="progressBar"></i></div>
+          <div class="progress-row">
+            <span id="progressNote">处理中…</span>
+            <button class="link-btn" id="cancelBtn" type="button">取消</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <input id="fileInput" type="file" accept="image/*" hidden>
+        <button class="btn primary" id="pickBtn" type="button">选择图片</button>
+        <button class="btn" id="sampleBtn" type="button">载入示例</button>
+        <button class="btn" id="encodeBtn" type="button" disabled>混淆</button>
+        <button class="btn" id="decodeBtn" type="button" disabled>解混淆</button>
+        <button class="btn ghost" id="restoreBtn" type="button" disabled>还原</button>
+        <a class="btn download" id="downloadBtn" hidden download="image.png">下载 PNG</a>
+      </div>
+
+      <p class="meta" id="meta">等待图片。混淆与解混淆都在本机完成，不会产生任何网络请求。</p>
+    </div>
+  </section>
+
+  <section class="wrap section" id="algorithms">
+    <h2>八种算法怎么选</h2>
+    <p class="section-lede">除通道模式外，所有算法都是同一套双射置换表的不同生成方式：混淆用 <code>out[i] = src[perm[i]]</code>，解混淆用 <code>out[perm[i]] = src[i]</code>。可逆性由双射保证，不依赖任何容错。</p>
+    <div class="algo-grid" id="algoGrid"></div>
+    <div class="note">
+      <h3>关于「解不开」</h3>
+      <p>九成失败不是算法问题，而是参数不一致或图片被二次处理。算法、种子、轮数三者必须完全一致；图片若被微信、论坛、截图工具重新编码过，像素值已被改写，任何置换都无法还原。要长期保存，请用本页导出的无损 PNG。</p>
+    </div>
+  </section>
+
+  <section class="wrap section" id="faq">
+    <h2>常见问题</h2>
+    <div class="faq">
+      <details>
+        <summary>图片会被上传吗？</summary>
+        <p>不会。页面没有任何后端接口，图片经 <code>createImageBitmap</code> 读入后交给 Canvas 与 Web Worker 处理，网络面板全程无请求。</p>
+      </details>
+      <details>
+        <summary>为什么解混淆后不是 100% 原图？</summary>
+        <p>只有一种可能：中间环节改动了像素。JPEG 有损压缩、截图缩放、平台压缩都会改变像素值，此时映射关系已被破坏。用 PNG 传递或保存即可完全还原。</p>
+      </details>
+      <details>
+        <summary>轮数是什么意思？</summary>
+        <p>把同一次置换连续叠加。轮数 3 表示 <code>perm³</code>，解混淆时用同样的轮数即可抵消。轮数越高扩散越彻底，耗时线性增加。</p>
+      </details>
+      <details>
+        <summary>这算加密吗？</summary>
+        <p>不算。它是可逆混淆，用于阻挡肉眼与常规缩略图识别，不提供密码学强度。真正需要保密的内容请使用 AES 等加密方案。</p>
+      </details>
+      <details>
+        <summary>为什么通道模式的画面结构还看得出来？</summary>
+        <p>通道模式只交换 R/G/B 三个颜色通道，不改像素位置，所以轮廓保留、颜色错位。要隐藏内容请改用位置类算法，或选择「强混合」。</p>
+      </details>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <p>像素置换 · 可逆图片混淆工具</p>
+    <p class="muted">MIT License · 静态页面，无统计、无广告、无外部依赖</p>
+  </div>
+</footer>
+
+<script>
+/*!
+ * pixelshuffle — reversible pixel permutation algorithms
+ * MIT License
+ *
+ * 统一抽象：所有位置类混淆都是一张双射表 perm[0..n)
+ *   encode: out[i]      = src[perm[i]]
+ *   decode: out[perm[i]] = src[i]
+ * 同一个 perm 既用于混淆（正写）也用于解混淆（反写），可逆性由双射保证。
+ */
+(function (root) {
+  'use strict';
+
+  var MAX_PIXELS = 8000000;
+  var MAX_EDGE = 4000;
+
+  var ALGORITHMS = {
+    gilbert: {
+      label: 'Gilbert 曲线',
+      hint: '按 Hilbert 曲线遍历像素，再以与像素数互质的步长散布到全图：保留曲线确定性，避免只剩局部条纹。',
+      kind: 'perm',
+      strength: 'medium'
+    },
+    snake: {
+      label: '蛇形扫描',
+      hint: '沿反对角线交替方向扫描重排，形成规则斜纹，结构破坏程度中等。',
+      kind: 'perm',
+      strength: 'medium'
+    },
+    zorder: {
+      label: 'Z-order 曲线',
+      hint: '按 Morton 码位交错遍历后全局散布，局部性弱于蛇形，纹理呈细碎方块感。',
+      kind: 'perm',
+      strength: 'medium'
+    },
+    block: {
+      label: '分块打乱',
+      hint: '按 32px 块为单位整体换位，块内像素保持相邻，因此能抵抗有损压缩。',
+      kind: 'perm',
+      strength: 'medium'
+    },
+    channel: {
+      label: 'RGB 通道混淆',
+      hint: '只循环置换颜色通道，画面结构完整保留、颜色错位。需隐藏内容时请配合位置类算法。',
+      kind: 'channel',
+      strength: 'low'
+    },
+    password: {
+      label: '密码像素打乱',
+      hint: '以密码为种子生成整图随机置换，视觉接近噪声；无密码或种子不一致无法还原。',
+      kind: 'perm',
+      strength: 'high'
+    },
+    light: {
+      label: '轻度混淆',
+      hint: '逐行循环移位、位移随行号线性递增，画面呈轻微斜切，主体结构仍可辨认。',
+      kind: 'perm',
+      strength: 'low'
+    },
+    strong: {
+      label: '强混合混淆',
+      hint: '密码置换 → 曲线置换 → 分块置换三级复合，扩散最彻底，耗时也最高。',
+      kind: 'perm',
+      strength: 'high'
+    }
+  };
+
+  function hashSeed(str) {
+    var h = 2166136261 >>> 0;
+    str = String(str == null ? '' : str);
+    for (var i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return h >>> 0;
+  }
+
+  /* splitmix32：确定性、无状态依赖、够快 */
+  function makeRng(seed) {
+    var a = seed >>> 0;
+    return function () {
+      a = (a + 0x9e3779b9) >>> 0;
+      var t = a;
+      t = Math.imul(t ^ (t >>> 16), 0x21f0aaad);
+      t = Math.imul(t ^ (t >>> 15), 0x735a2d97);
+      t ^= t >>> 15;
+      return t >>> 0;
+    };
+  }
+
+  function identityPerm(n) {
+    var p = new Uint32Array(n);
+    for (var i = 0; i < n; i++) p[i] = i;
+    return p;
+  }
+
+  /* 热路径：内联 xorshift32，避免每个元素一次闭包调用与乘法开销 */
+  function shuffledPerm(n, seed) {
+    var p = identityPerm(n);
+    var s = (seed >>> 0) || 0x9e3779b9;
+    for (var i = n - 1; i > 0; i--) {
+      s ^= s << 13;
+      s >>>= 0;
+      s ^= s >>> 17;
+      s ^= s << 5;
+      s >>>= 0;
+      var r = s % (i + 1);
+      var t = p[i];
+      p[i] = p[r];
+      p[r] = t;
+    }
+    return p;
+  }
+
+  function log2ceil(v) {
+    var k = 0;
+    while ((1 << k) < v) k++;
+    return k;
+  }
+
+  /* Hilbert / Gilbert 空间填充曲线：枚举曲线序 d，保留落在图像内的坐标 */
+  function hilbertPerm(w, h) {
+    var n = 1 << log2ceil(Math.max(w, h));
+    var total = w * h;
+    var perm = new Uint32Array(total);
+    var limit = n * n;
+    var k = 0;
+    for (var d = 0; d < limit && k < total; d++) {
+      var t = d, x = 0, y = 0;
+      for (var s = 1; s < n; s <<= 1) {
+        var rx = (t >>> 1) & 1;
+        var ry = (t ^ rx) & 1;
+        if (ry === 0) {
+          if (rx === 1) {
+            x = s - 1 - x;
+            y = s - 1 - y;
+          }
+          var tmp = x;
+          x = y;
+          y = tmp;
+        }
+        x += s * rx;
+        y += s * ry;
+        t >>>= 2;
+      }
+      if (x < w && y < h) perm[k++] = y * w + x;
+    }
+    if (k !== total) {
+      throw new Error('hilbert 覆盖不足：' + k + '/' + total);
+    }
+    return perm;
+  }
+
+  function compactBits(v) {
+    var x = v & 0x55555555;
+    x = (x | (x >>> 1)) & 0x33333333;
+    x = (x | (x >>> 2)) & 0x0f0f0f0f;
+    x = (x | (x >>> 4)) & 0x00ff00ff;
+    x = (x | (x >>> 8)) & 0x0000ffff;
+    return x >>> 0;
+  }
+
+  function zorderPerm(w, h) {
+    var k = log2ceil(Math.max(w, h));
+    var total = w * h;
+    var perm = new Uint32Array(total);
+    var limit = 1 << (2 * k);
+    var idx = 0;
+    for (var d = 0; d < limit && idx < total; d++) {
+      var x = compactBits(d);
+      var y = compactBits(d >>> 1);
+      if (x < w && y < h) perm[idx++] = y * w + x;
+    }
+    if (idx !== total) {
+      throw new Error('zorder 覆盖不足：' + idx + '/' + total);
+    }
+    return perm;
+  }
+
+  /* 反对角线蛇形扫描：s = x + y 分组，方向逐条交替 */
+  function snakePerm(w, h) {
+    var perm = new Uint32Array(w * h);
+    var k = 0;
+    for (var s = 0; s < w + h - 1; s++) {
+      var xmin = s >= h ? s - (h - 1) : 0;
+      var xmax = s < w ? s : w - 1;
+      if ((s & 1) === 0) {
+        for (var x = xmin; x <= xmax; x++) perm[k++] = (s - x) * w + x;
+      } else {
+        for (var x2 = xmax; x2 >= xmin; x2--) perm[k++] = (s - x2) * w + x2;
+      }
+    }
+    return perm;
+  }
+
+  function gcdInt(a, b) {
+    while (b) {
+      var t = a % b;
+      a = b;
+      b = t;
+    }
+    return a;
+  }
+
+  /* 取与 n 互质的奇数步长，保证 k -> k*step mod n 是满射（即双射） */
+  function coprimeStep(n, h) {
+    if (n <= 1) return 1;
+    var p = 1 + (h % (n - 1));
+    if ((p & 1) === 0) p += 1;
+    if (p >= n) p = 1;
+    var guard = 0;
+    while (gcdInt(p, n) !== 1 && guard++ < 8192) {
+      p += 2;
+      if (p >= n) p = 1;
+    }
+    return gcdInt(p, n) === 1 ? p : 1;
+  }
+
+  /*
+   * 把曲线遍历得到的源序散布到全局目标地址：
+   *   perm[(k*step) mod n] = base[k]
+   * 曲线本身局部性强，直接线性落位会让渐变图只剩下条带；互质步长把
+   * 曲线序均匀打散，同时保持完全确定性。
+   */
+  function scatterPerm(base, seed) {
+    var n = base.length;
+    var step = coprimeStep(n, hashSeed(seed + ':scatter'));
+    var perm = new Uint32Array(n);
+    var pos = 0;
+    for (var k = 0; k < n; k++) {
+      perm[pos] = base[k];
+      pos += step;
+      if (pos >= n) pos -= n;
+    }
+    return perm;
+  }
+
+  /*
+   * 分块换位：块尺寸统一取 B，边缘块尺寸不一时按「同尺寸分组」各自洗牌，
+   * 保证每对块尺寸相同、像素一一对应，因此整体仍是双射。
+   */
+  function blockPerm(w, h, B, rng) {
+    var perm = identityPerm(w * h);
+    var bxCount = Math.ceil(w / B);
+    var byCount = Math.ceil(h / B);
+    var groups = new Map();
+    for (var by = 0; by < byCount; by++) {
+      for (var bx = 0; bx < bxCount; bx++) {
+        var x0 = bx * B, y0 = by * B;
+        var bw = Math.min(B, w - x0), bh = Math.min(B, h - y0);
+        var key = bw + 'x' + bh;
+        var g = groups.get(key);
+        if (!g) {
+          g = [];
+          groups.set(key, g);
+        }
+        g.push({ x: x0, y: y0, w: bw, h: bh });
+      }
+    }
+    groups.forEach(function (blocks) {
+      var order = blocks.slice();
+      for (var i = order.length - 1; i > 0; i--) {
+        var r = rng() % (i + 1);
+        var t = order[i];
+        order[i] = order[r];
+        order[r] = t;
+      }
+      for (var j = 0; j < blocks.length; j++) {
+        var src = blocks[j], dst = order[j];
+        for (var v = 0; v < src.h; v++) {
+          for (var u = 0; u < src.w; u++) {
+            perm[(dst.y + v) * w + dst.x + u] = (src.y + v) * w + src.x + u;
+          }
+        }
+      }
+    });
+    return perm;
+  }
+
+  function lightPerm(w, h, seed) {
+    var perm = new Uint32Array(w * h);
+    var a = 1 + (hashSeed(seed + ':slope') % 2);
+    var b = hashSeed(seed + ':phase') % w;
+    for (var y = 0; y < h; y++) {
+      var shift = (y * a + b) % w;
+      var row = y * w;
+      for (var x = 0; x < w; x++) {
+        perm[row + x] = row + ((x + shift) % w);
+      }
+    }
+    return perm;
+  }
+
+  function blockSizeFor(w, h) {
+    var half = Math.floor(Math.min(w, h) / 3);
+    return Math.max(4, Math.min(32, half || 4));
+  }
+
+  /* c[i] = a[b[i]]：先应用 b，再应用 a */
+  function compose(a, b) {
+    var n = a.length;
+    var c = new Uint32Array(n);
+    for (var i = 0; i < n; i++) c[i] = a[b[i]];
+    return c;
+  }
+
+  function invertPerm(p) {
+    var n = p.length;
+    var inv = new Uint32Array(n);
+    for (var i = 0; i < n; i++) inv[p[i]] = i;
+    return inv;
+  }
+
+  /* 置换的 k 次幂，按循环分解，O(n) 与轮数无关 */
+  function powerPerm(p, k) {
+    if (k === 1) return p;
+    var n = p.length;
+    var out = new Uint32Array(n);
+    var seen = new Uint8Array(n);
+    for (var i = 0; i < n; i++) {
+      if (seen[i]) continue;
+      var cyc = [];
+      var j = i;
+      while (!seen[j]) {
+        seen[j] = 1;
+        cyc.push(j);
+        j = p[j];
+      }
+      var L = cyc.length;
+      var sh = ((k % L) + L) % L;
+      for (var t = 0; t < L; t++) out[cyc[t]] = cyc[(t + sh) % L];
+    }
+    return out;
+  }
+
+  function normalize(spec) {
+    var w = spec.w | 0, h = spec.h | 0;
+    if (!(w > 0 && h > 0)) throw new Error('图像尺寸非法');
+    if (w * h > MAX_PIXELS) throw new Error('像素数超过上限 ' + MAX_PIXELS);
+    if (w > MAX_EDGE || h > MAX_EDGE) throw new Error('单边超过上限 ' + MAX_EDGE);
+    var algo = spec.algo || 'gilbert';
+    if (!ALGORITHMS[algo]) throw new Error('未知算法：' + algo);
+    var rawRounds = spec.rounds;
+    var rounds =
+      rawRounds === undefined || rawRounds === null || rawRounds === ''
+        ? 1
+        : Math.round(Number(rawRounds));
+    if (!isFinite(rounds) || rounds < 1 || rounds > 8) {
+      throw new Error('轮数需在 1–8 之间');
+    }
+    return {
+      w: w,
+      h: h,
+      algo: algo,
+      seed: spec.seed == null ? '' : String(spec.seed),
+      rounds: rounds
+    };
+  }
+
+  /*
+   * 返回 { perm, channelShift, algo, rounds, seed }
+   * channelShift 仅 channel 模式非零，取值 0/1/2，表示 RGB 循环左移量。
+   */
+  function buildPerm(spec) {
+    var s = normalize(spec);
+    var n = s.w * s.h;
+    var perm, channelShift = 0;
+
+    switch (s.algo) {
+      case 'gilbert':
+        perm = scatterPerm(hilbertPerm(s.w, s.h), s.seed);
+        break;
+      case 'snake':
+        perm = snakePerm(s.w, s.h);
+        break;
+      case 'zorder':
+        perm = scatterPerm(zorderPerm(s.w, s.h), s.seed);
+        break;
+      case 'block':
+        perm = blockPerm(s.w, s.h, blockSizeFor(s.w, s.h), makeRng(hashSeed(s.seed + ':block')));
+        break;
+      case 'channel':
+        perm = identityPerm(n);
+        /* 通道循环群阶为 3，只有两种非平凡状态，轮数对通道不产生额外效果 */
+        channelShift = 1 + (hashSeed(s.seed + ':channel') % 2);
+        break;
+      case 'password':
+        perm = shuffledPerm(n, hashSeed(s.seed + ':password'));
+        break;
+      case 'light':
+        perm = lightPerm(s.w, s.h, s.seed);
+        break;
+      case 'strong':
+        var pw = shuffledPerm(n, hashSeed(s.seed + ':password'));
+        var hil = hilbertPerm(s.w, s.h);
+        var blk = blockPerm(s.w, s.h, blockSizeFor(s.w, s.h), makeRng(hashSeed(s.seed + ':block')));
+        perm = compose(pw, compose(hil, blk));
+        break;
+      default:
+        throw new Error('未知算法：' + s.algo);
+    }
+
+    if (s.algo !== 'channel') perm = powerPerm(perm, s.rounds);
+    return { perm: perm, channelShift: channelShift, algo: s.algo, rounds: s.rounds, seed: s.seed };
+  }
+
+  function chunkLoop(n, fn) {
+    var CHUNK = 262144;
+    for (var start = 0; start < n; start += CHUNK) {
+      fn(start, Math.min(n, start + CHUNK));
+    }
+  }
+
+  /* 混淆方向：out[i] = src[perm[i]] */
+  function applyPerm(src, perm, out, onProgress) {
+    var n = perm.length;
+    chunkLoop(n, function (start, end) {
+      for (var i = start; i < end; i++) out[i] = src[perm[i]];
+      if (onProgress) onProgress(end, n);
+    });
+    return out;
+  }
+
+  /* 解混淆方向：out[perm[i]] = src[i] */
+  function applyPermInverse(src, perm, out, onProgress) {
+    var n = perm.length;
+    chunkLoop(n, function (start, end) {
+      for (var i = start; i < end; i++) out[perm[i]] = src[i];
+      if (onProgress) onProgress(end, n);
+    });
+    return out;
+  }
+
+  /* k 为混淆时的左移量；解混淆传 3-k。按三个分支展开，避免逐像素构造数组 */
+  function applyChannelShift(src, k, out, onProgress) {
+    var n = src.length;
+    k = ((k % 3) + 3) % 3;
+    chunkLoop(n, function (start, end) {
+      var i, v, a, c0, c1, c2;
+      if (k === 0) {
+        for (i = start; i < end; i++) out[i] = src[i];
+      } else if (k === 1) {
+        /* 新 r<-g, g<-b, b<-r */
+        for (i = start; i < end; i++) {
+          v = src[i];
+          c0 = v & 255;
+          c1 = (v >>> 8) & 255;
+          c2 = (v >>> 16) & 255;
+          a = v >>> 24;
+          out[i] = ((a << 24) | (c0 << 16) | (c2 << 8) | c1) >>> 0;
+        }
+      } else {
+        /* 新 r<-b, g<-r, b<-g */
+        for (i = start; i < end; i++) {
+          v = src[i];
+          c0 = v & 255;
+          c1 = (v >>> 8) & 255;
+          c2 = (v >>> 16) & 255;
+          a = v >>> 24;
+          out[i] = ((a << 24) | (c1 << 16) | (c0 << 8) | c2) >>> 0;
+        }
+      }
+      if (onProgress) onProgress(end, n);
+    });
+    return out;
+  }
+
+  root.FQ = {
+    MAX_PIXELS: MAX_PIXELS,
+    MAX_EDGE: MAX_EDGE,
+    ALGORITHMS: ALGORITHMS,
+    hashSeed: hashSeed,
+    makeRng: makeRng,
+    buildPerm: buildPerm,
+    invertPerm: invertPerm,
+    powerPerm: powerPerm,
+    compose: compose,
+    applyPerm: applyPerm,
+    applyPermInverse: applyPermInverse,
+    applyChannelShift: applyChannelShift
+  };
+})(typeof self !== 'undefined' ? self : globalThis);
+
+</script>
+<script>
+window.__PS_NO_SW__ = true;
+window.__PS_WORKER_URL__ = URL.createObjectURL(new Blob(["/*!\n * pixelshuffle \u2014 reversible pixel permutation algorithms\n * MIT License\n *\n * \u7edf\u4e00\u62bd\u8c61\uff1a\u6240\u6709\u4f4d\u7f6e\u7c7b\u6df7\u6dc6\u90fd\u662f\u4e00\u5f20\u53cc\u5c04\u8868 perm[0..n)\n *   encode: out[i]      = src[perm[i]]\n *   decode: out[perm[i]] = src[i]\n * \u540c\u4e00\u4e2a perm \u65e2\u7528\u4e8e\u6df7\u6dc6\uff08\u6b63\u5199\uff09\u4e5f\u7528\u4e8e\u89e3\u6df7\u6dc6\uff08\u53cd\u5199\uff09\uff0c\u53ef\u9006\u6027\u7531\u53cc\u5c04\u4fdd\u8bc1\u3002\n */\n(function (root) {\n  'use strict';\n\n  var MAX_PIXELS = 8000000;\n  var MAX_EDGE = 4000;\n\n  var ALGORITHMS = {\n    gilbert: {\n      label: 'Gilbert \u66f2\u7ebf',\n      hint: '\u6309 Hilbert \u66f2\u7ebf\u904d\u5386\u50cf\u7d20\uff0c\u518d\u4ee5\u4e0e\u50cf\u7d20\u6570\u4e92\u8d28\u7684\u6b65\u957f\u6563\u5e03\u5230\u5168\u56fe\uff1a\u4fdd\u7559\u66f2\u7ebf\u786e\u5b9a\u6027\uff0c\u907f\u514d\u53ea\u5269\u5c40\u90e8\u6761\u7eb9\u3002',\n      kind: 'perm',\n      strength: 'medium'\n    },\n    snake: {\n      label: '\u86c7\u5f62\u626b\u63cf',\n      hint: '\u6cbf\u53cd\u5bf9\u89d2\u7ebf\u4ea4\u66ff\u65b9\u5411\u626b\u63cf\u91cd\u6392\uff0c\u5f62\u6210\u89c4\u5219\u659c\u7eb9\uff0c\u7ed3\u6784\u7834\u574f\u7a0b\u5ea6\u4e2d\u7b49\u3002',\n      kind: 'perm',\n      strength: 'medium'\n    },\n    zorder: {\n      label: 'Z-order \u66f2\u7ebf',\n      hint: '\u6309 Morton \u7801\u4f4d\u4ea4\u9519\u904d\u5386\u540e\u5168\u5c40\u6563\u5e03\uff0c\u5c40\u90e8\u6027\u5f31\u4e8e\u86c7\u5f62\uff0c\u7eb9\u7406\u5448\u7ec6\u788e\u65b9\u5757\u611f\u3002',\n      kind: 'perm',\n      strength: 'medium'\n    },\n    block: {\n      label: '\u5206\u5757\u6253\u4e71',\n      hint: '\u6309 32px \u5757\u4e3a\u5355\u4f4d\u6574\u4f53\u6362\u4f4d\uff0c\u5757\u5185\u50cf\u7d20\u4fdd\u6301\u76f8\u90bb\uff0c\u56e0\u6b64\u80fd\u62b5\u6297\u6709\u635f\u538b\u7f29\u3002',\n      kind: 'perm',\n      strength: 'medium'\n    },\n    channel: {\n      label: 'RGB \u901a\u9053\u6df7\u6dc6',\n      hint: '\u53ea\u5faa\u73af\u7f6e\u6362\u989c\u8272\u901a\u9053\uff0c\u753b\u9762\u7ed3\u6784\u5b8c\u6574\u4fdd\u7559\u3001\u989c\u8272\u9519\u4f4d\u3002\u9700\u9690\u85cf\u5185\u5bb9\u65f6\u8bf7\u914d\u5408\u4f4d\u7f6e\u7c7b\u7b97\u6cd5\u3002',\n      kind: 'channel',\n      strength: 'low'\n    },\n    password: {\n      label: '\u5bc6\u7801\u50cf\u7d20\u6253\u4e71',\n      hint: '\u4ee5\u5bc6\u7801\u4e3a\u79cd\u5b50\u751f\u6210\u6574\u56fe\u968f\u673a\u7f6e\u6362\uff0c\u89c6\u89c9\u63a5\u8fd1\u566a\u58f0\uff1b\u65e0\u5bc6\u7801\u6216\u79cd\u5b50\u4e0d\u4e00\u81f4\u65e0\u6cd5\u8fd8\u539f\u3002',\n      kind: 'perm',\n      strength: 'high'\n    },\n    light: {\n      label: '\u8f7b\u5ea6\u6df7\u6dc6',\n      hint: '\u9010\u884c\u5faa\u73af\u79fb\u4f4d\u3001\u4f4d\u79fb\u968f\u884c\u53f7\u7ebf\u6027\u9012\u589e\uff0c\u753b\u9762\u5448\u8f7b\u5fae\u659c\u5207\uff0c\u4e3b\u4f53\u7ed3\u6784\u4ecd\u53ef\u8fa8\u8ba4\u3002',\n      kind: 'perm',\n      strength: 'low'\n    },\n    strong: {\n      label: '\u5f3a\u6df7\u5408\u6df7\u6dc6',\n      hint: '\u5bc6\u7801\u7f6e\u6362 \u2192 \u66f2\u7ebf\u7f6e\u6362 \u2192 \u5206\u5757\u7f6e\u6362\u4e09\u7ea7\u590d\u5408\uff0c\u6269\u6563\u6700\u5f7b\u5e95\uff0c\u8017\u65f6\u4e5f\u6700\u9ad8\u3002',\n      kind: 'perm',\n      strength: 'high'\n    }\n  };\n\n  function hashSeed(str) {\n    var h = 2166136261 >>> 0;\n    str = String(str == null ? '' : str);\n    for (var i = 0; i < str.length; i++) {\n      h ^= str.charCodeAt(i);\n      h = Math.imul(h, 16777619) >>> 0;\n    }\n    return h >>> 0;\n  }\n\n  /* splitmix32\uff1a\u786e\u5b9a\u6027\u3001\u65e0\u72b6\u6001\u4f9d\u8d56\u3001\u591f\u5feb */\n  function makeRng(seed) {\n    var a = seed >>> 0;\n    return function () {\n      a = (a + 0x9e3779b9) >>> 0;\n      var t = a;\n      t = Math.imul(t ^ (t >>> 16), 0x21f0aaad);\n      t = Math.imul(t ^ (t >>> 15), 0x735a2d97);\n      t ^= t >>> 15;\n      return t >>> 0;\n    };\n  }\n\n  function identityPerm(n) {\n    var p = new Uint32Array(n);\n    for (var i = 0; i < n; i++) p[i] = i;\n    return p;\n  }\n\n  /* \u70ed\u8def\u5f84\uff1a\u5185\u8054 xorshift32\uff0c\u907f\u514d\u6bcf\u4e2a\u5143\u7d20\u4e00\u6b21\u95ed\u5305\u8c03\u7528\u4e0e\u4e58\u6cd5\u5f00\u9500 */\n  function shuffledPerm(n, seed) {\n    var p = identityPerm(n);\n    var s = (seed >>> 0) || 0x9e3779b9;\n    for (var i = n - 1; i > 0; i--) {\n      s ^= s << 13;\n      s >>>= 0;\n      s ^= s >>> 17;\n      s ^= s << 5;\n      s >>>= 0;\n      var r = s % (i + 1);\n      var t = p[i];\n      p[i] = p[r];\n      p[r] = t;\n    }\n    return p;\n  }\n\n  function log2ceil(v) {\n    var k = 0;\n    while ((1 << k) < v) k++;\n    return k;\n  }\n\n  /* Hilbert / Gilbert \u7a7a\u95f4\u586b\u5145\u66f2\u7ebf\uff1a\u679a\u4e3e\u66f2\u7ebf\u5e8f d\uff0c\u4fdd\u7559\u843d\u5728\u56fe\u50cf\u5185\u7684\u5750\u6807 */\n  function hilbertPerm(w, h) {\n    var n = 1 << log2ceil(Math.max(w, h));\n    var total = w * h;\n    var perm = new Uint32Array(total);\n    var limit = n * n;\n    var k = 0;\n    for (var d = 0; d < limit && k < total; d++) {\n      var t = d, x = 0, y = 0;\n      for (var s = 1; s < n; s <<= 1) {\n        var rx = (t >>> 1) & 1;\n        var ry = (t ^ rx) & 1;\n        if (ry === 0) {\n          if (rx === 1) {\n            x = s - 1 - x;\n            y = s - 1 - y;\n          }\n          var tmp = x;\n          x = y;\n          y = tmp;\n        }\n        x += s * rx;\n        y += s * ry;\n        t >>>= 2;\n      }\n      if (x < w && y < h) perm[k++] = y * w + x;\n    }\n    if (k !== total) {\n      throw new Error('hilbert \u8986\u76d6\u4e0d\u8db3\uff1a' + k + '/' + total);\n    }\n    return perm;\n  }\n\n  function compactBits(v) {\n    var x = v & 0x55555555;\n    x = (x | (x >>> 1)) & 0x33333333;\n    x = (x | (x >>> 2)) & 0x0f0f0f0f;\n    x = (x | (x >>> 4)) & 0x00ff00ff;\n    x = (x | (x >>> 8)) & 0x0000ffff;\n    return x >>> 0;\n  }\n\n  function zorderPerm(w, h) {\n    var k = log2ceil(Math.max(w, h));\n    var total = w * h;\n    var perm = new Uint32Array(total);\n    var limit = 1 << (2 * k);\n    var idx = 0;\n    for (var d = 0; d < limit && idx < total; d++) {\n      var x = compactBits(d);\n      var y = compactBits(d >>> 1);\n      if (x < w && y < h) perm[idx++] = y * w + x;\n    }\n    if (idx !== total) {\n      throw new Error('zorder \u8986\u76d6\u4e0d\u8db3\uff1a' + idx + '/' + total);\n    }\n    return perm;\n  }\n\n  /* \u53cd\u5bf9\u89d2\u7ebf\u86c7\u5f62\u626b\u63cf\uff1as = x + y \u5206\u7ec4\uff0c\u65b9\u5411\u9010\u6761\u4ea4\u66ff */\n  function snakePerm(w, h) {\n    var perm = new Uint32Array(w * h);\n    var k = 0;\n    for (var s = 0; s < w + h - 1; s++) {\n      var xmin = s >= h ? s - (h - 1) : 0;\n      var xmax = s < w ? s : w - 1;\n      if ((s & 1) === 0) {\n        for (var x = xmin; x <= xmax; x++) perm[k++] = (s - x) * w + x;\n      } else {\n        for (var x2 = xmax; x2 >= xmin; x2--) perm[k++] = (s - x2) * w + x2;\n      }\n    }\n    return perm;\n  }\n\n  function gcdInt(a, b) {\n    while (b) {\n      var t = a % b;\n      a = b;\n      b = t;\n    }\n    return a;\n  }\n\n  /* \u53d6\u4e0e n \u4e92\u8d28\u7684\u5947\u6570\u6b65\u957f\uff0c\u4fdd\u8bc1 k -> k*step mod n \u662f\u6ee1\u5c04\uff08\u5373\u53cc\u5c04\uff09 */\n  function coprimeStep(n, h) {\n    if (n <= 1) return 1;\n    var p = 1 + (h % (n - 1));\n    if ((p & 1) === 0) p += 1;\n    if (p >= n) p = 1;\n    var guard = 0;\n    while (gcdInt(p, n) !== 1 && guard++ < 8192) {\n      p += 2;\n      if (p >= n) p = 1;\n    }\n    return gcdInt(p, n) === 1 ? p : 1;\n  }\n\n  /*\n   * \u628a\u66f2\u7ebf\u904d\u5386\u5f97\u5230\u7684\u6e90\u5e8f\u6563\u5e03\u5230\u5168\u5c40\u76ee\u6807\u5730\u5740\uff1a\n   *   perm[(k*step) mod n] = base[k]\n   * \u66f2\u7ebf\u672c\u8eab\u5c40\u90e8\u6027\u5f3a\uff0c\u76f4\u63a5\u7ebf\u6027\u843d\u4f4d\u4f1a\u8ba9\u6e10\u53d8\u56fe\u53ea\u5269\u4e0b\u6761\u5e26\uff1b\u4e92\u8d28\u6b65\u957f\u628a\n   * \u66f2\u7ebf\u5e8f\u5747\u5300\u6253\u6563\uff0c\u540c\u65f6\u4fdd\u6301\u5b8c\u5168\u786e\u5b9a\u6027\u3002\n   */\n  function scatterPerm(base, seed) {\n    var n = base.length;\n    var step = coprimeStep(n, hashSeed(seed + ':scatter'));\n    var perm = new Uint32Array(n);\n    var pos = 0;\n    for (var k = 0; k < n; k++) {\n      perm[pos] = base[k];\n      pos += step;\n      if (pos >= n) pos -= n;\n    }\n    return perm;\n  }\n\n  /*\n   * \u5206\u5757\u6362\u4f4d\uff1a\u5757\u5c3a\u5bf8\u7edf\u4e00\u53d6 B\uff0c\u8fb9\u7f18\u5757\u5c3a\u5bf8\u4e0d\u4e00\u65f6\u6309\u300c\u540c\u5c3a\u5bf8\u5206\u7ec4\u300d\u5404\u81ea\u6d17\u724c\uff0c\n   * \u4fdd\u8bc1\u6bcf\u5bf9\u5757\u5c3a\u5bf8\u76f8\u540c\u3001\u50cf\u7d20\u4e00\u4e00\u5bf9\u5e94\uff0c\u56e0\u6b64\u6574\u4f53\u4ecd\u662f\u53cc\u5c04\u3002\n   */\n  function blockPerm(w, h, B, rng) {\n    var perm = identityPerm(w * h);\n    var bxCount = Math.ceil(w / B);\n    var byCount = Math.ceil(h / B);\n    var groups = new Map();\n    for (var by = 0; by < byCount; by++) {\n      for (var bx = 0; bx < bxCount; bx++) {\n        var x0 = bx * B, y0 = by * B;\n        var bw = Math.min(B, w - x0), bh = Math.min(B, h - y0);\n        var key = bw + 'x' + bh;\n        var g = groups.get(key);\n        if (!g) {\n          g = [];\n          groups.set(key, g);\n        }\n        g.push({ x: x0, y: y0, w: bw, h: bh });\n      }\n    }\n    groups.forEach(function (blocks) {\n      var order = blocks.slice();\n      for (var i = order.length - 1; i > 0; i--) {\n        var r = rng() % (i + 1);\n        var t = order[i];\n        order[i] = order[r];\n        order[r] = t;\n      }\n      for (var j = 0; j < blocks.length; j++) {\n        var src = blocks[j], dst = order[j];\n        for (var v = 0; v < src.h; v++) {\n          for (var u = 0; u < src.w; u++) {\n            perm[(dst.y + v) * w + dst.x + u] = (src.y + v) * w + src.x + u;\n          }\n        }\n      }\n    });\n    return perm;\n  }\n\n  function lightPerm(w, h, seed) {\n    var perm = new Uint32Array(w * h);\n    var a = 1 + (hashSeed(seed + ':slope') % 2);\n    var b = hashSeed(seed + ':phase') % w;\n    for (var y = 0; y < h; y++) {\n      var shift = (y * a + b) % w;\n      var row = y * w;\n      for (var x = 0; x < w; x++) {\n        perm[row + x] = row + ((x + shift) % w);\n      }\n    }\n    return perm;\n  }\n\n  function blockSizeFor(w, h) {\n    var half = Math.floor(Math.min(w, h) / 3);\n    return Math.max(4, Math.min(32, half || 4));\n  }\n\n  /* c[i] = a[b[i]]\uff1a\u5148\u5e94\u7528 b\uff0c\u518d\u5e94\u7528 a */\n  function compose(a, b) {\n    var n = a.length;\n    var c = new Uint32Array(n);\n    for (var i = 0; i < n; i++) c[i] = a[b[i]];\n    return c;\n  }\n\n  function invertPerm(p) {\n    var n = p.length;\n    var inv = new Uint32Array(n);\n    for (var i = 0; i < n; i++) inv[p[i]] = i;\n    return inv;\n  }\n\n  /* \u7f6e\u6362\u7684 k \u6b21\u5e42\uff0c\u6309\u5faa\u73af\u5206\u89e3\uff0cO(n) \u4e0e\u8f6e\u6570\u65e0\u5173 */\n  function powerPerm(p, k) {\n    if (k === 1) return p;\n    var n = p.length;\n    var out = new Uint32Array(n);\n    var seen = new Uint8Array(n);\n    for (var i = 0; i < n; i++) {\n      if (seen[i]) continue;\n      var cyc = [];\n      var j = i;\n      while (!seen[j]) {\n        seen[j] = 1;\n        cyc.push(j);\n        j = p[j];\n      }\n      var L = cyc.length;\n      var sh = ((k % L) + L) % L;\n      for (var t = 0; t < L; t++) out[cyc[t]] = cyc[(t + sh) % L];\n    }\n    return out;\n  }\n\n  function normalize(spec) {\n    var w = spec.w | 0, h = spec.h | 0;\n    if (!(w > 0 && h > 0)) throw new Error('\u56fe\u50cf\u5c3a\u5bf8\u975e\u6cd5');\n    if (w * h > MAX_PIXELS) throw new Error('\u50cf\u7d20\u6570\u8d85\u8fc7\u4e0a\u9650 ' + MAX_PIXELS);\n    if (w > MAX_EDGE || h > MAX_EDGE) throw new Error('\u5355\u8fb9\u8d85\u8fc7\u4e0a\u9650 ' + MAX_EDGE);\n    var algo = spec.algo || 'gilbert';\n    if (!ALGORITHMS[algo]) throw new Error('\u672a\u77e5\u7b97\u6cd5\uff1a' + algo);\n    var rawRounds = spec.rounds;\n    var rounds =\n      rawRounds === undefined || rawRounds === null || rawRounds === ''\n        ? 1\n        : Math.round(Number(rawRounds));\n    if (!isFinite(rounds) || rounds < 1 || rounds > 8) {\n      throw new Error('\u8f6e\u6570\u9700\u5728 1\u20138 \u4e4b\u95f4');\n    }\n    return {\n      w: w,\n      h: h,\n      algo: algo,\n      seed: spec.seed == null ? '' : String(spec.seed),\n      rounds: rounds\n    };\n  }\n\n  /*\n   * \u8fd4\u56de { perm, channelShift, algo, rounds, seed }\n   * channelShift \u4ec5 channel \u6a21\u5f0f\u975e\u96f6\uff0c\u53d6\u503c 0/1/2\uff0c\u8868\u793a RGB \u5faa\u73af\u5de6\u79fb\u91cf\u3002\n   */\n  function buildPerm(spec) {\n    var s = normalize(spec);\n    var n = s.w * s.h;\n    var perm, channelShift = 0;\n\n    switch (s.algo) {\n      case 'gilbert':\n        perm = scatterPerm(hilbertPerm(s.w, s.h), s.seed);\n        break;\n      case 'snake':\n        perm = snakePerm(s.w, s.h);\n        break;\n      case 'zorder':\n        perm = scatterPerm(zorderPerm(s.w, s.h), s.seed);\n        break;\n      case 'block':\n        perm = blockPerm(s.w, s.h, blockSizeFor(s.w, s.h), makeRng(hashSeed(s.seed + ':block')));\n        break;\n      case 'channel':\n        perm = identityPerm(n);\n        /* \u901a\u9053\u5faa\u73af\u7fa4\u9636\u4e3a 3\uff0c\u53ea\u6709\u4e24\u79cd\u975e\u5e73\u51e1\u72b6\u6001\uff0c\u8f6e\u6570\u5bf9\u901a\u9053\u4e0d\u4ea7\u751f\u989d\u5916\u6548\u679c */\n        channelShift = 1 + (hashSeed(s.seed + ':channel') % 2);\n        break;\n      case 'password':\n        perm = shuffledPerm(n, hashSeed(s.seed + ':password'));\n        break;\n      case 'light':\n        perm = lightPerm(s.w, s.h, s.seed);\n        break;\n      case 'strong':\n        var pw = shuffledPerm(n, hashSeed(s.seed + ':password'));\n        var hil = hilbertPerm(s.w, s.h);\n        var blk = blockPerm(s.w, s.h, blockSizeFor(s.w, s.h), makeRng(hashSeed(s.seed + ':block')));\n        perm = compose(pw, compose(hil, blk));\n        break;\n      default:\n        throw new Error('\u672a\u77e5\u7b97\u6cd5\uff1a' + s.algo);\n    }\n\n    if (s.algo !== 'channel') perm = powerPerm(perm, s.rounds);\n    return { perm: perm, channelShift: channelShift, algo: s.algo, rounds: s.rounds, seed: s.seed };\n  }\n\n  function chunkLoop(n, fn) {\n    var CHUNK = 262144;\n    for (var start = 0; start < n; start += CHUNK) {\n      fn(start, Math.min(n, start + CHUNK));\n    }\n  }\n\n  /* \u6df7\u6dc6\u65b9\u5411\uff1aout[i] = src[perm[i]] */\n  function applyPerm(src, perm, out, onProgress) {\n    var n = perm.length;\n    chunkLoop(n, function (start, end) {\n      for (var i = start; i < end; i++) out[i] = src[perm[i]];\n      if (onProgress) onProgress(end, n);\n    });\n    return out;\n  }\n\n  /* \u89e3\u6df7\u6dc6\u65b9\u5411\uff1aout[perm[i]] = src[i] */\n  function applyPermInverse(src, perm, out, onProgress) {\n    var n = perm.length;\n    chunkLoop(n, function (start, end) {\n      for (var i = start; i < end; i++) out[perm[i]] = src[i];\n      if (onProgress) onProgress(end, n);\n    });\n    return out;\n  }\n\n  /* k \u4e3a\u6df7\u6dc6\u65f6\u7684\u5de6\u79fb\u91cf\uff1b\u89e3\u6df7\u6dc6\u4f20 3-k\u3002\u6309\u4e09\u4e2a\u5206\u652f\u5c55\u5f00\uff0c\u907f\u514d\u9010\u50cf\u7d20\u6784\u9020\u6570\u7ec4 */\n  function applyChannelShift(src, k, out, onProgress) {\n    var n = src.length;\n    k = ((k % 3) + 3) % 3;\n    chunkLoop(n, function (start, end) {\n      var i, v, a, c0, c1, c2;\n      if (k === 0) {\n        for (i = start; i < end; i++) out[i] = src[i];\n      } else if (k === 1) {\n        /* \u65b0 r<-g, g<-b, b<-r */\n        for (i = start; i < end; i++) {\n          v = src[i];\n          c0 = v & 255;\n          c1 = (v >>> 8) & 255;\n          c2 = (v >>> 16) & 255;\n          a = v >>> 24;\n          out[i] = ((a << 24) | (c0 << 16) | (c2 << 8) | c1) >>> 0;\n        }\n      } else {\n        /* \u65b0 r<-b, g<-r, b<-g */\n        for (i = start; i < end; i++) {\n          v = src[i];\n          c0 = v & 255;\n          c1 = (v >>> 8) & 255;\n          c2 = (v >>> 16) & 255;\n          a = v >>> 24;\n          out[i] = ((a << 24) | (c1 << 16) | (c0 << 8) | c2) >>> 0;\n        }\n      }\n      if (onProgress) onProgress(end, n);\n    });\n    return out;\n  }\n\n  root.FQ = {\n    MAX_PIXELS: MAX_PIXELS,\n    MAX_EDGE: MAX_EDGE,\n    ALGORITHMS: ALGORITHMS,\n    hashSeed: hashSeed,\n    makeRng: makeRng,\n    buildPerm: buildPerm,\n    invertPerm: invertPerm,\n    powerPerm: powerPerm,\n    compose: compose,\n    applyPerm: applyPerm,\n    applyPermInverse: applyPermInverse,\n    applyChannelShift: applyChannelShift\n  };\n})(typeof self !== 'undefined' ? self : globalThis);\n\n/*!\n * pixelshuffle worker \u2014 \u5728\u540e\u53f0\u7ebf\u7a0b\u5b8c\u6210\u7f6e\u6362\u6784\u5efa\u4e0e\u50cf\u7d20\u642c\u8fd0\n */\n\n\n/* \u63e1\u624b\uff1a\u4e3b\u7ebf\u7a0b\u636e\u6b64\u5224\u65ad Worker \u662f\u5426\u771f\u7684\u53ef\u7528\uff0c\u4e0d\u53ef\u7528\u5219\u964d\u7ea7\u5230\u4e3b\u7ebf\u7a0b */\nself.postMessage({ type: 'ready' });\n\nfunction fail(err) {\n  self.postMessage({\n    type: 'error',\n    message: err && err.message ? err.message : String(err)\n  });\n}\n\nself.onmessage = function (e) {\n  var msg = e.data;\n  if (!msg || msg.type !== 'process') return;\n\n  try {\n    var t0 = Date.now();\n    var w = msg.w | 0;\n    var h = msg.h | 0;\n    var n = w * h;\n    var src = new Uint32Array(msg.buffer);\n\n    if (w <= 0 || h <= 0) throw new Error('\u56fe\u50cf\u5c3a\u5bf8\u975e\u6cd5');\n    if (src.length !== n) throw new Error('\u50cf\u7d20\u7f13\u51b2\u957f\u5ea6\u4e0e\u5c3a\u5bf8\u4e0d\u7b26');\n\n    self.postMessage({ type: 'progress', phase: 'perm', pct: 0, note: '\u6784\u5efa\u7f6e\u6362\u8868' });\n\n    var built = FQ.buildPerm({\n      algo: msg.algo,\n      seed: msg.seed,\n      rounds: msg.rounds,\n      w: w,\n      h: h\n    });\n\n    self.postMessage({ type: 'progress', phase: 'apply', pct: 0, note: '\u642c\u8fd0\u50cf\u7d20' });\n\n    var out = new Uint32Array(n);\n    var onProgress = function (done, total) {\n      self.postMessage({\n        type: 'progress',\n        phase: 'apply',\n        pct: Math.round((done / total) * 100)\n      });\n    };\n\n    if (msg.algo === 'channel') {\n      var k = msg.direction === 'decode' ? (3 - built.channelShift) % 3 : built.channelShift;\n      FQ.applyChannelShift(src, k, out, onProgress);\n    } else if (msg.direction === 'decode') {\n      FQ.applyPermInverse(src, built.perm, out, onProgress);\n    } else {\n      FQ.applyPerm(src, built.perm, out, onProgress);\n    }\n\n    self.postMessage(\n      {\n        type: 'done',\n        buffer: out.buffer,\n        ms: Date.now() - t0,\n        channelShift: built.channelShift,\n        rounds: built.rounds\n      },\n      [out.buffer]\n    );\n  } catch (err) {\n    fail(err);\n  }\n};\n"], { type: "text/javascript" }));
+</script>
+<script>
+/*!
+ * pixelshuffle — 界面与流程编排
+ * 图片读取、降采样、渲染均在本页完成；置换与像素搬运交给 Worker。
+ */
+(function () {
+  'use strict';
+
+  var FQ = window.FQ;
+  var MAX_ROUNDS = 5;
+
+  var el = {
+    algo: document.getElementById('algoSelect'),
+    seed: document.getElementById('seedInput'),
+    rounds: document.getElementById('roundInput'),
+    hint: document.getElementById('algoHint'),
+    dropzone: document.getElementById('dropzone'),
+    previewWrap: document.getElementById('previewWrap'),
+    canvas: document.getElementById('canvas'),
+    tag: document.getElementById('previewTag'),
+    progressWrap: document.getElementById('progressWrap'),
+    progressBar: document.getElementById('progressBar'),
+    progressNote: document.getElementById('progressNote'),
+    cancelBtn: document.getElementById('cancelBtn'),
+    fileInput: document.getElementById('fileInput'),
+    pickBtn: document.getElementById('pickBtn'),
+    sampleBtn: document.getElementById('sampleBtn'),
+    encodeBtn: document.getElementById('encodeBtn'),
+    decodeBtn: document.getElementById('decodeBtn'),
+    restoreBtn: document.getElementById('restoreBtn'),
+    downloadBtn: document.getElementById('downloadBtn'),
+    meta: document.getElementById('meta'),
+    algoGrid: document.getElementById('algoGrid'),
+    themeToggle: document.getElementById('themeToggle')
+  };
+
+  var state = {
+    w: 0,
+    h: 0,
+    original: null,
+    current: null,
+    name: 'image',
+    busy: false,
+    lastMs: 0,
+    pending: null
+  };
+
+  var worker = null;
+
+  /* ---------- 主题 ---------- */
+
+  function applyTheme(theme) {
+    document.documentElement.dataset.theme = theme;
+    el.themeToggle.setAttribute('aria-label', theme === 'dark' ? '切换到浅色' : '切换到深色');
+  }
+
+  (function initTheme() {
+    var saved = null;
+    try {
+      saved = localStorage.getItem('pixelshuffle-theme');
+    } catch (_e) {
+      saved = null;
+    }
+    var prefersDark =
+      window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    applyTheme(saved || (prefersDark ? 'dark' : 'light'));
+  })();
+
+  el.themeToggle.addEventListener('click', function () {
+    var next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    applyTheme(next);
+    try {
+      localStorage.setItem('pixelshuffle-theme', next);
+    } catch (_e) {
+      /* 忽略隐私模式下的写入失败 */
+    }
+  });
+
+  /* ---------- 算法列表 ---------- */
+
+  var algoKeys = Object.keys(FQ.ALGORITHMS);
+
+  algoKeys.forEach(function (key) {
+    var opt = document.createElement('option');
+    opt.value = key;
+    opt.textContent = FQ.ALGORITHMS[key].label;
+    el.algo.appendChild(opt);
+  });
+
+  var strengthText = { low: '弱', medium: '中', high: '强' };
+
+  algoKeys.forEach(function (key, i) {
+    var meta = FQ.ALGORITHMS[key];
+    var card = document.createElement('article');
+    card.className = 'algo-card';
+    var h3 = document.createElement('h3');
+    var idx = document.createElement('span');
+    idx.className = 'idx';
+    idx.textContent = String(i + 1).padStart(2, '0');
+    h3.appendChild(idx);
+    h3.appendChild(document.createTextNode(meta.label));
+    var badge = document.createElement('span');
+    badge.className = 'badge badge-' + (meta.strength || 'medium');
+    badge.textContent = strengthText[meta.strength] || '中';
+    h3.appendChild(badge);
+    var p = document.createElement('p');
+    p.textContent = meta.hint;
+    card.appendChild(h3);
+    card.appendChild(p);
+    el.algoGrid.appendChild(card);
+  });
+
+  function currentAlgo() {
+    return FQ.ALGORITHMS[el.algo.value] ? el.algo.value : 'gilbert';
+  }
+
+  function currentRounds() {
+    var v = parseInt(el.rounds.value, 10);
+    if (!isFinite(v) || v < 1) v = 1;
+    if (v > MAX_ROUNDS) v = MAX_ROUNDS;
+    return v;
+  }
+
+  function syncHint() {
+    el.hint.textContent = FQ.ALGORITHMS[currentAlgo()].hint;
+  }
+
+  el.algo.addEventListener('change', syncHint);
+  syncHint();
+
+  /* ---------- 状态与渲染 ---------- */
+
+  function setMeta(text, isError) {
+    el.meta.textContent = text;
+    el.meta.style.color = isError ? 'var(--danger)' : '';
+  }
+
+  function refreshButtons() {
+    var has = !!state.current;
+    el.encodeBtn.disabled = !has || state.busy;
+    el.decodeBtn.disabled = !has || state.busy;
+    el.restoreBtn.disabled = !has || state.busy;
+    el.pickBtn.disabled = state.busy;
+    el.sampleBtn.disabled = state.busy;
+    el.algo.disabled = state.busy;
+    el.seed.disabled = state.busy;
+    el.rounds.disabled = state.busy;
+  }
+
+  function render() {
+    if (!state.current) return;
+    var canvas = el.canvas;
+    canvas.width = state.w;
+    canvas.height = state.h;
+    var ctx = canvas.getContext('2d');
+    var img = new ImageData(new Uint8ClampedArray(state.current.buffer), state.w, state.h);
+    ctx.putImageData(img, 0, 0);
+    el.dropzone.hidden = true;
+    el.previewWrap.hidden = false;
+    refreshButtons();
+    updateMeta();
+  }
+
+  function updateMeta() {
+    if (!state.current) return;
+    var parts = [
+      state.name,
+      state.w + '×' + state.h,
+      FQ.ALGORITHMS[currentAlgo()].label.toLowerCase(),
+      '种子 "' + (el.seed.value || '空') + '"',
+      '轮数 ' + currentRounds()
+    ];
+    if (state.lastMs) parts.push('耗时 ' + state.lastMs + ' ms');
+    setMeta(parts.join(' · '));
+  }
+
+  /* ---------- Worker ---------- */
+
+  function ensureWorker() {
+    if (worker) return worker;
+    /* 单文件离线版在 file:// 下无法用 Worker，构建时置 __PS_NO_WORKER__ 走主线程 */
+    if (window.__PS_NO_WORKER__) return null;
+
+    try {
+      worker = new Worker(window.__PS_WORKER_URL__ || 'assets/worker.js');
+    } catch (_e) {
+      worker = null;
+      return null;
+    }
+
+    worker.onmessage = onWorkerMessage;
+    worker.onerror = function (e) {
+      /* Worker 加载失败（多见于 file:// 打开的单文件版）：终止并退回主线程 */
+      if (worker) {
+        worker.terminate();
+        worker = null;
+      }
+      var pending = state.pending;
+      state.pending = null;
+      if (pending) {
+        setMeta('Worker 不可用，已切换为主线程处理（大图会短暂卡顿）…');
+        processMainThread(
+          pending.payload,
+          pending.algo,
+          pending.seed,
+          pending.rounds,
+          pending.direction
+        );
+      } else {
+        finishBusy();
+        setMeta('处理线程出错：' + (e.message || '未知错误'), true);
+      }
+    };
+    return worker;
+  }
+
+  /* 主线程兜底：界面会短暂冻结，仅用于不支持 Worker 的离线场景 */
+  function processMainThread(payload, algo, seedValue, rounds, direction) {
+    setTimeout(function () {
+      try {
+        var t0 = Date.now();
+        var built = FQ.buildPerm({ algo: algo, seed: seedValue, rounds: rounds, w: state.w, h: state.h });
+        var out = new Uint32Array(state.w * state.h);
+        var onProgress = function (done, total) {
+          onWorkerMessage({
+            data: { type: 'progress', phase: 'apply', pct: Math.round((done / total) * 100) }
+          });
+        };
+
+        if (algo === 'channel') {
+          var k = direction === 'decode' ? (3 - built.channelShift) % 3 : built.channelShift;
+          FQ.applyChannelShift(payload, k, out, onProgress);
+        } else if (direction === 'decode') {
+          FQ.applyPermInverse(payload, built.perm, out, onProgress);
+        } else {
+          FQ.applyPerm(payload, built.perm, out, onProgress);
+        }
+
+        onWorkerMessage({ data: { type: 'done', buffer: out.buffer, ms: Date.now() - t0 } });
+      } catch (err) {
+        onWorkerMessage({
+          data: { type: 'error', message: err && err.message ? err.message : String(err) }
+        });
+      }
+    }, 30);
+  }
+
+  function onWorkerMessage(e) {
+    var msg = e.data;
+    if (!msg) return;
+
+    if (msg.type === 'progress') {
+      el.progressBar.style.width = (msg.pct || 0) + '%';
+      if (msg.note) el.progressNote.textContent = msg.note + (msg.pct ? ' ' + msg.pct + '%' : '…');
+      return;
+    }
+
+    if (msg.type === 'error') {
+      state.pending = null;
+      finishBusy();
+      setMeta('失败：' + msg.message, true);
+      return;
+    }
+
+    if (msg.type === 'done') {
+      state.pending = null;
+      state.current = new Uint32Array(msg.buffer);
+      state.lastMs = msg.ms;
+      finishBusy();
+      render();
+      el.tag.textContent = state.tagText || '已处理';
+      el.tag.classList.toggle('is-enc', !!state.tagEnc);
+      el.downloadBtn.hidden = false;
+      el.downloadBtn.setAttribute(
+        'download',
+        state.name.replace(/\.[^.]+$/, '') + '-' + state.opTag + '.png'
+      );
+      setMeta(
+        state.name +
+          ' · ' +
+          state.w +
+          '×' +
+          state.h +
+          ' · ' +
+          FQ.ALGORITHMS[currentAlgo()].label +
+          ' · 种子 "' +
+          (el.seed.value || '空') +
+          '" · 轮数 ' +
+          currentRounds() +
+          ' · ' +
+          msg.ms +
+          ' ms'
+      );
+    }
+  }
+
+  function startBusy() {
+    state.busy = true;
+    el.progressWrap.hidden = false;
+    el.progressBar.style.width = '0%';
+    el.progressNote.textContent = '准备中…';
+    refreshButtons();
+  }
+
+  function finishBusy() {
+    state.busy = false;
+    el.progressWrap.hidden = true;
+    refreshButtons();
+  }
+
+  function cancelProcessing() {
+    if (!state.busy) return;
+    if (worker) {
+      worker.terminate();
+      worker = null;
+    }
+    finishBusy();
+    setMeta('已取消。当前显示的是取消前的图像。');
+  }
+
+  el.cancelBtn.addEventListener('click', cancelProcessing);
+
+  function processImage(direction) {
+    if (!state.current || state.busy) return;
+
+    var rounds = currentRounds();
+    el.rounds.value = String(rounds);
+
+    var payload = state.current.slice();
+    var algo = currentAlgo();
+
+    state.opTag =
+      algo +
+      '-r' +
+      rounds +
+      '-' +
+      (direction === 'decode' ? 'dec' : 'enc');
+    state.tagText =
+      direction === 'decode'
+        ? '已解混淆'
+        : algo === 'channel'
+          ? '通道已置换'
+          : '已混淆';
+    state.tagEnc = direction !== 'decode';
+
+    startBusy();
+    setMeta('正在处理 ' + state.w + '×' + state.h + '（' + payload.length + ' 像素）…');
+
+    var w = ensureWorker();
+    if (w) {
+      /* 不转移 buffer：Worker 万一加载失败，主线程还能用同一份数据重试 */
+      state.pending = {
+        payload: payload,
+        algo: algo,
+        seed: el.seed.value,
+        rounds: rounds,
+        direction: direction
+      };
+      w.postMessage({
+        type: 'process',
+        w: state.w,
+        h: state.h,
+        buffer: payload.buffer,
+        algo: algo,
+        seed: el.seed.value,
+        rounds: rounds,
+        direction: direction
+      });
+    } else {
+      processMainThread(payload, algo, el.seed.value, rounds, direction);
+    }
+  }
+
+  el.encodeBtn.addEventListener('click', function () {
+    processImage('encode');
+  });
+
+  el.decodeBtn.addEventListener('click', function () {
+    processImage('decode');
+  });
+
+  el.restoreBtn.addEventListener('click', function () {
+    if (!state.original) return;
+    state.current = state.original.slice();
+    state.lastMs = 0;
+    el.tag.textContent = '原图';
+    el.tag.classList.remove('is-enc');
+    el.downloadBtn.hidden = true;
+    render();
+    setMeta('已还原为最初载入的图像（' + state.w + '×' + state.h + '）。');
+  });
+
+  /* ---------- 载入图片 ---------- */
+
+  function loadBitmap(file) {
+    if (window.createImageBitmap) {
+      return createImageBitmap(file, { imageOrientation: 'from-image' }).catch(function () {
+        return createImageBitmap(file);
+      });
+    }
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        URL.revokeObjectURL(url);
+        resolve(img);
+      };
+      img.onerror = function () {
+        URL.revokeObjectURL(url);
+        reject(new Error('浏览器无法解码该图片'));
+      };
+      img.src = url;
+    });
+  }
+
+  function adoptBitmap(bmp, name, note) {
+    var srcW = bmp.width || bmp.naturalWidth;
+    var srcH = bmp.height || bmp.naturalHeight;
+    if (!srcW || !srcH) throw new Error('图片尺寸无效');
+
+    var scale = Math.min(
+      1,
+      Math.sqrt(FQ.MAX_PIXELS / (srcW * srcH)),
+      FQ.MAX_EDGE / srcW,
+      FQ.MAX_EDGE / srcH
+    );
+
+    var w = Math.max(1, Math.round(srcW * scale));
+    var h = Math.max(1, Math.round(srcH * scale));
+
+    var cv = document.createElement('canvas');
+    cv.width = w;
+    cv.height = h;
+    var ctx = cv.getContext('2d', { willReadFrequently: true });
+    ctx.imageSmoothingEnabled = scale < 1;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(bmp, 0, 0, w, h);
+
+    var img = ctx.getImageData(0, 0, w, h);
+    state.w = w;
+    state.h = h;
+    state.original = new Uint32Array(img.data.buffer);
+    state.current = state.original.slice();
+    state.name = name || 'image';
+    state.lastMs = 0;
+    state.opTag = 'enc';
+
+    el.tag.textContent = '原图';
+    el.tag.classList.remove('is-enc');
+    el.downloadBtn.hidden = true;
+
+    render();
+
+    var msg = '已载入 ' + state.name + ' · ' + w + '×' + h + ' · ' + w * h + ' 像素';
+    if (scale < 1) {
+      msg += ' · 原图 ' + srcW + '×' + srcH + ' 超出上限，已等比缩小（缩小后不可逆回原尺寸）';
+    } else if (note) {
+      msg += ' · ' + note;
+    }
+    setMeta(msg, scale < 1);
+  }
+
+  function handleFile(file) {
+    if (!file) return;
+    if (file.type && file.type.indexOf('image/') !== 0) {
+      setMeta('这不是图片文件：' + (file.type || '未知类型'), true);
+      return;
+    }
+    state.busy = true;
+    refreshButtons();
+    setMeta('正在解码 ' + (file.name || '图片') + '…');
+
+    loadBitmap(file)
+      .then(function (bmp) {
+        adoptBitmap(bmp, file.name || 'image');
+        if (bmp.close) bmp.close();
+      })
+      .catch(function (err) {
+        setMeta('载入失败：' + (err && err.message ? err.message : '无法解码'), true);
+      })
+      .finally(function () {
+        state.busy = false;
+        refreshButtons();
+      });
+  }
+
+  el.fileInput.addEventListener('change', function () {
+    if (el.fileInput.files && el.fileInput.files[0]) {
+      handleFile(el.fileInput.files[0]);
+      el.fileInput.value = '';
+    }
+  });
+
+  function openPicker() {
+    if (!state.busy) el.fileInput.click();
+  }
+
+  el.pickBtn.addEventListener('click', openPicker);
+  el.dropzone.addEventListener('click', openPicker);
+  el.dropzone.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      openPicker();
+    }
+  });
+
+  ['dragenter', 'dragover'].forEach(function (type) {
+    el.dropzone.addEventListener(type, function (e) {
+      e.preventDefault();
+      el.dropzone.classList.add('dragover');
+    });
+  });
+
+  ['dragleave', 'dragend'].forEach(function (type) {
+    el.dropzone.addEventListener(type, function () {
+      el.dropzone.classList.remove('dragover');
+    });
+  });
+
+  el.dropzone.addEventListener('drop', function (e) {
+    e.preventDefault();
+    el.dropzone.classList.remove('dragover');
+    var files = e.dataTransfer && e.dataTransfer.files;
+    if (files && files.length) handleFile(files[0]);
+  });
+
+  /* 页面其他位置也接受拖放，避免浏览器直接打开图片 */
+  ['dragover', 'drop'].forEach(function (type) {
+    window.addEventListener(type, function (e) {
+      if (e.target === el.dropzone) return;
+      e.preventDefault();
+    });
+  });
+
+  /* ---------- 示例图 ---------- */
+
+  function makeSample() {
+    var w = 760;
+    var h = 500;
+    var cv = document.createElement('canvas');
+    cv.width = w;
+    cv.height = h;
+    var c = cv.getContext('2d');
+
+    var g = c.createLinearGradient(0, 0, w, h);
+    g.addColorStop(0, '#1e3a8a');
+    g.addColorStop(0.45, '#0ea5e9');
+    g.addColorStop(1, '#f59e0b');
+    c.fillStyle = g;
+    c.fillRect(0, 0, w, h);
+
+    c.strokeStyle = 'rgba(255,255,255,0.18)';
+    c.lineWidth = 1;
+    for (var x = 0; x <= w; x += 40) {
+      c.beginPath();
+      c.moveTo(x + 0.5, 0);
+      c.lineTo(x + 0.5, h);
+      c.stroke();
+    }
+    for (var y = 0; y <= h; y += 40) {
+      c.beginPath();
+      c.moveTo(0, y + 0.5);
+      c.lineTo(w, y + 0.5);
+      c.stroke();
+    }
+
+    var colors = ['#ef4444', '#22c55e', '#eab308', '#a855f7', '#06b6d4', '#f97316'];
+    for (var i = 0; i < colors.length; i++) {
+      c.fillStyle = colors[i];
+      c.fillRect(52 + i * 112, 46, 92, 92);
+    }
+
+    c.beginPath();
+    c.arc(w / 2, 268, 96, 0, Math.PI * 2);
+    c.fillStyle = 'rgba(255,255,255,0.92)';
+    c.fill();
+
+    c.beginPath();
+    c.arc(w / 2, 268, 64, 0, Math.PI * 2);
+    c.fillStyle = '#0f172a';
+    c.fill();
+
+    c.beginPath();
+    c.moveTo(w / 2 - 34, 268);
+    c.lineTo(w / 2 + 34, 268);
+    c.moveTo(w / 2, 234);
+    c.lineTo(w / 2, 302);
+    c.strokeStyle = '#f59e0b';
+    c.lineWidth = 5;
+    c.stroke();
+
+    c.fillStyle = '#ffffff';
+    c.textAlign = 'center';
+    c.font = '600 34px system-ui, -apple-system, "Segoe UI", sans-serif';
+    c.fillText('PIXEL SHUFFLE', w / 2, 410);
+    c.font = '15px ui-monospace, Consolas, monospace';
+    c.fillStyle = 'rgba(255,255,255,0.78)';
+    c.fillText('SAMPLE 760 × 500', w / 2, 438);
+
+    var img = c.getImageData(0, 0, w, h);
+    return { w: w, h: h, data: new Uint32Array(img.data.buffer) };
+  }
+
+  el.sampleBtn.addEventListener('click', function () {
+    if (state.busy) return;
+    try {
+      var s = makeSample();
+      state.w = s.w;
+      state.h = s.h;
+      state.original = s.data;
+      state.current = s.data.slice();
+      state.name = 'sample.png';
+      state.lastMs = 0;
+      el.tag.textContent = '原图';
+      el.tag.classList.remove('is-enc');
+      el.downloadBtn.hidden = true;
+      render();
+      setMeta('已载入内置示例图 760×500。可直接点「混淆」对比效果。');
+    } catch (err) {
+      setMeta('示例图生成失败：' + (err && err.message ? err.message : '未知错误'), true);
+    }
+  });
+
+  /* ---------- 下载 ---------- */
+
+  el.downloadBtn.addEventListener('click', function (e) {
+    if (!state.current) return;
+    e.preventDefault();
+    el.canvas.toBlob(function (blob) {
+      if (!blob) {
+        setMeta('导出失败：浏览器未返回图像数据', true);
+        return;
+      }
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download =
+        state.name.replace(/\.[^.]+$/, '') + '-' + (state.opTag || 'shuffle') + '.png';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () {
+        URL.revokeObjectURL(url);
+      }, 4000);
+    }, 'image/png');
+  });
+
+  refreshButtons();
+})();
+
+</script>
+</body>
+</html>

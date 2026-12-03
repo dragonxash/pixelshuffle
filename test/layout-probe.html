@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><title>layout probe</title></head>
+<body>
+<pre id="out">measuring…</pre>
+<iframe id="frame" src="../pixelshuffle-offline.html" width="420" height="900" style="border:0"></iframe>
+<script>
+/* 测量 420px 视口下哪些元素横向溢出，结果 POST 回本地服务 */
+(function () {
+  var frame = document.getElementById('frame');
+
+  function send(text) {
+    document.getElementById('out').textContent = text;
+    fetch('http://127.0.0.1:8788/__result', { method: 'POST', body: text }).catch(function () {});
+  }
+
+  frame.addEventListener('load', function () {
+    setTimeout(function () {
+      try {
+        var doc = frame.contentDocument;
+        var win = frame.contentWindow;
+        if (!doc) {
+          send('RESULT no-content-document (需要 --allow-file-access-from-files)');
+          return;
+        }
+        var vw = win.innerWidth;
+        var sw = doc.documentElement.scrollWidth;
+        var lines = [];
+        doc.querySelectorAll('*').forEach(function (el) {
+          var r = el.getBoundingClientRect();
+          if (r.right > vw + 1) {
+            var cls = (el.className && el.className.toString().slice(0, 28)) || '';
+            lines.push(
+              el.tagName.toLowerCase() +
+                (cls ? '.' + cls : '') +
+                ' w=' + Math.round(r.width) +
+                ' left=' + Math.round(r.left) +
+                ' right=' + Math.round(r.right)
+            );
+          }
+        });
+        send(
+          'RESULT viewport=' + vw + ' scrollWidth=' + sw +
+          ' overflowCount=' + lines.length + '\n' + lines.slice(0, 14).join('\n')
+        );
+      } catch (err) {
+        send('RESULT error ' + (err && err.message ? err.message : String(err)));
+      }
+    }, 700);
+  });
+})();
+</script>
+</body>
+</html>

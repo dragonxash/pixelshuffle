@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><title>file:// blob worker probe</title></head>
+<body>
+<pre id="out">probing…</pre>
+<script>
+/*
+ * 探测 file:// 页面能否创建 Blob Worker。
+ * 这决定单文件离线版走 Worker 还是降级到主线程。
+ */
+(function () {
+  var done = false;
+
+  function finish(text) {
+    if (done) return;
+    done = true;
+    document.getElementById('out').textContent = text;
+    fetch('http://127.0.0.1:8788/__result', { method: 'POST', body: text }).catch(function () {});
+  }
+
+  var src = 'self.onmessage = function (e) { self.postMessage("pong:" + e.data); };';
+
+  try {
+    var url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+    var w = new Worker(url);
+    var timer = setTimeout(function () { finish('RESULT timeout'); }, 2500);
+
+    w.onmessage = function (e) {
+      clearTimeout(timer);
+      finish('RESULT worker-ok ' + e.data);
+    };
+    w.onerror = function (e) {
+      clearTimeout(timer);
+      finish('RESULT worker-error ' + (e.message || '(no message)'));
+    };
+    w.postMessage('ping');
+  } catch (err) {
+    finish('RESULT construct-threw ' + (err && err.message ? err.message : String(err)));
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,17 +1,42 @@
-# pixelshuffle
+# pixelshuffle · 像素置换
 
 可逆的图片像素置换工具。把图片的像素按下标重新排布，让画面不可读；用同样的算法、种子和轮数即可**逐像素完整还原**。
 
-纯静态页面，无后端、无构建、无第三方依赖。所有计算在浏览器内完成，图片不会离开本机。
+纯前端实现，无后端、无第三方依赖。所有计算在设备本地完成，图片不会离开手机或电脑。
 
-## 特性
+- 网页版：<https://dragonxash.github.io/pixelshuffle/>
+- 安卓安装包：[`dist/pixelshuffle-1.0.apk`](dist/pixelshuffle-1.0.apk)
+- 离线单文件：[`pixelshuffle-offline.html`](pixelshuffle-offline.html)
 
-- 8 种置换算法，覆盖「轻度斜切 → 分块抗压缩 → 全图随机噪点」
-- 可逆性由双射置换保证，不依赖容错或元数据
-- Web Worker 处理，大图不阻塞界面；带进度与取消
-- 主动限制画布规模（900 万像素 / 单边 4000），超出等比缩小并提示
-- 强制无损 PNG 导出，避免二次压缩破坏像素映射
-- 浅色 / 深色主题，键盘与拖拽可用
+## 三种用法
+
+### 1. 网页版
+
+浏览器直接打开上面的地址。桌面与手机浏览器均可用，支持拖拽、粘贴、下载 PNG。
+
+### 2. 装到手机桌面（PWA）
+
+安卓 Chrome / Edge，或 iOS Safari 打开网页版后：
+
+- 安卓：右上角菜单 →「安装应用」或「添加到主屏幕」
+- iOS：分享按钮 →「添加到主屏幕」
+
+安装后全屏运行、离线可用（Service Worker 预缓存全部资源），图标为蓝色四宫格。
+
+### 3. 安卓 APK / 离线单文件
+
+| 形态 | 说明 |
+| --- | --- |
+| `dist/pixelshuffle-1.0.apk` | WebView 壳 + 内联页面，约 37 KB，`minSdk 24`（Android 7.0+），不申请任何权限、不联网 |
+| `pixelshuffle-offline.html` | 单个 HTML 文件，内联全部 CSS/JS 与 Worker，任何设备双击/打开即用，无需联网 |
+
+APK 通过 adb 安装：
+
+```sh
+adb install -r dist/pixelshuffle-1.0.apk
+```
+
+或将 APK 传到手机后点击安装，需在系统设置中允许「安装未知来源应用」。APK 使用 debug 证书签名，仅供自用与内部分发。
 
 ## 算法
 
@@ -43,16 +68,31 @@ perm^k[i] = perm[perm[...perm[i]]]
 
 实现上按循环分解做幂运算，复杂度 O(n)，与轮数无关。
 
-这是 `test/roundtrip.mjs` 里 120 项断言的核心：对每种算法 × 10 种尺寸 × 1–5 轮做 encode→decode 往返，要求逐像素完全一致，并额外校验 `perm` 确实是 `0..n-1` 的排列（无重复、无越界）。
-
 ## 本地运行
 
-页面用了 Web Worker，需要经由 HTTP 打开，直接双击 `index.html` 会因同源策略失败。
+页面用了 Web Worker，需要经由 HTTP 打开；直接双击 `index.html` 会因同源策略失败（`pixelshuffle-offline.html` 除外，它把 Worker 内联成了 Blob）。
 
 ```sh
 python -m http.server 8787
 # 打开 http://127.0.0.1:8787/
 ```
+
+## 构建
+
+```sh
+# 1. 生成 PWA 图标（纯标准库，无需 Pillow）
+python tools/make-icons.py
+
+# 2. 打包单文件离线版
+python tools/build-single.py
+
+# 3. 构建 APK（需要 Android SDK build-tools 34 + platforms/android-34 + JDK 11+）
+python tools/build-apk.py --sdk /path/to/android-sdk
+```
+
+APK 打包不依赖 Gradle：`aapt2 compile/link` → `javac` → `d8` → `zipalign` → `apksigner`。首次构建会在 `android/` 下生成 debug keystore（已加入 `.gitignore`，请勿提交）。
+
+改动前端资源后，记得把 `sw.js` 里的 `VERSION` 加一，否则老用户会继续用缓存。
 
 ## 测试
 
@@ -62,24 +102,24 @@ node test/roundtrip.mjs
 
 覆盖：8 种算法 × 10 种尺寸（含 1×1、单行、单列、非方形、奇数边）、多轮往返、双射性、种子敏感性、参数校验，并输出 314 万像素的性能抽样。
 
-浏览器内另有一份自测，验证 Worker 通路与 Canvas 往返：
+浏览器内另有三份手工验收工具（都在 `test/`）：
+
+| 文件 | 用途 |
+| --- | --- |
+| `browser-selftest.html` | 真实 Worker 通路 + ImageData/Canvas 往返，21 项断言 |
+| `effect-grid.html` | 八种算法的视觉效果并排比对 |
+| `layout-probe.html` | 指定宽度下测量横向溢出元素，排查移动端适配 |
 
 ```sh
 python test/serve_selftest.py 8788
 # 打开 http://127.0.0.1:8788/test/browser-selftest.html
 ```
 
-结果会显示在页面上，同时写入 `_result.txt`。`test/effect-grid.html` 用于人工比对八种算法的视觉效果。
+`layout-probe.html` 与 `file-worker-probe.html` 需要以 `file://` 打开并加 `--allow-file-access-from-files`（前者用 iframe 测量时会读取子文档）。
 
-## 部署到 GitHub Pages
+## 部署
 
-仓库为纯静态文件，无需 Actions：
-
-1. 推到 `main`
-2. Settings → Pages → Source 选 `Deploy from a branch`，分支 `main`，目录 `/ (root)`
-3. 等一分钟，访问 `https://<username>.github.io/pixelshuffle/`
-
-若组织策略要求用 Actions 构建，本项目没有构建步骤，直接发布根目录即可。
+仓库为纯静态文件，Pages 用 `Deploy from a branch`（`main` / 根目录）即可，无需 Actions。
 
 ## 已知限制
 
@@ -88,6 +128,7 @@ python test/serve_selftest.py 8788
 - 图片一旦被有损压缩、缩放或截图，像素映射即被破坏，任何参数都无法还原。保存请用 PNG。
 - 超过 900 万像素会先等比缩小，缩小后的图无法还原到原始尺寸。
 - 曲线类算法在非 2 的幂尺寸上会裁掉方形网格外区域，属设计取舍，不影响可逆性。
+- 极旧的内核若不支持 Blob Worker，会自动降级到主线程处理，此时大图会有短暂卡顿。
 
 ## License
 
