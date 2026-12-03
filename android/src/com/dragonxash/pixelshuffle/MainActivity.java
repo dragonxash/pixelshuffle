@@ -179,7 +179,10 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
                 && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
                         != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[] { Manifest.permission.WRITE_EXTERNAL_STORAGE }, REQ_WRITE_PERM);
+            // 本方法由 WebView 的 JavaBridge 线程调用，而 requestPermissions
+            // 必须在主线程执行，否则会抛异常
+            runOnUiThread(() -> requestPermissions(
+                    new String[] { Manifest.permission.WRITE_EXTERNAL_STORAGE }, REQ_WRITE_PERM));
             return "need_permission";
         }
 
