@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><title>click probe</title></head>
+<body>
+<pre id="out">probing…</pre>
+<iframe id="frame" src="../pixelshuffle-offline.html" width="420" height="900" style="border:0"></iframe>
+<script>
+/*
+ * 验证「选择图片」按钮的点击链路：按钮 click → input.click() → input 的 click 事件。
+ * file input 必须是「可点击但视觉隐藏」，若被 display:none 隐藏，部分内核会忽略 click()。
+ */
+(function () {
+  var frame = document.getElementById('frame');
+
+  function send(text) {
+    document.getElementById('out').textContent = text;
+    fetch('http://127.0.0.1:8788/__result', { method: 'POST', body: text }).catch(function () {});
+  }
+
+  frame.addEventListener('load', function () {
+    setTimeout(function () {
+      try {
+        var doc = frame.contentDocument;
+        var win = frame.contentWindow;
+        if (!doc) {
+          send('RESULT no-content-document (需要 --allow-file-access-from-files)');
+          return;
+        }
+        var input = doc.getElementById('fileInput');
+        var btn = doc.getElementById('pickBtn');
+        if (!input || !btn) {
+          send('RESULT missing elements');
+          return;
+        }
+        var style = win.getComputedStyle(input);
+        var fired = false;
+        input.addEventListener('click', function () {
+          fired = true;
+        });
+        btn.click();
+
+        var lines = [
+          'RESULT',
+          'display=' + style.display,
+          'visibility=' + style.visibility,
+          'opacity=' + style.opacity,
+          'hiddenAttr=' + input.hasAttribute('hidden'),
+          'accept=' + input.accept,
+          'clickFired=' + fired
+        ];
+        send(lines.join(' '));
+      } catch (err) {
+        send('RESULT error ' + (err && err.message ? err.message : String(err)));
+      }
+    }, 600);
+  });
+})();
+</script>
+</body>
+</html>
