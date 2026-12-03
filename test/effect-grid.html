@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>算法效果对比</title>
+<style>
+  body { margin: 0; padding: 20px; background: #f5f6f8; font-family: system-ui, sans-serif; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; max-width: 1180px; }
+  figure { margin: 0; background: #fff; border: 1px solid #e4e7ec; border-radius: 10px; padding: 10px; }
+  figcaption { font-size: 13px; margin-top: 8px; color: #16181d; font-weight: 550; }
+  canvas { width: 100%; display: block; border-radius: 6px; }
+</style>
+</head>
+<body>
+<div class="grid" id="grid"></div>
+<script src="../assets/algorithms.js"></script>
+<script>
+(function () {
+  var W = 280, H = 190;
+
+  var base = document.createElement('canvas');
+  base.width = W; base.height = H;
+  var b = base.getContext('2d');
+  var g = b.createLinearGradient(0, 0, W, H);
+  g.addColorStop(0, '#1e3a8a');
+  g.addColorStop(0.45, '#0ea5e9');
+  g.addColorStop(1, '#f59e0b');
+  b.fillStyle = g; b.fillRect(0, 0, W, H);
+  var colors = ['#ef4444', '#22c55e', '#eab308', '#a855f7', '#06b6d4', '#f97316'];
+  for (var i = 0; i < 6; i++) { b.fillStyle = colors[i]; b.fillRect(16 + i * 42, 16, 34, 34); }
+  b.beginPath(); b.arc(W / 2, H / 2 + 12, 44, 0, Math.PI * 2);
+  b.fillStyle = 'rgba(255,255,255,.92)'; b.fill();
+  b.beginPath(); b.arc(W / 2, H / 2 + 12, 28, 0, Math.PI * 2);
+  b.fillStyle = '#0f172a'; b.fill();
+  b.fillStyle = '#fff'; b.textAlign = 'center';
+  b.font = '600 18px system-ui, sans-serif';
+  b.fillText('SAMPLE', W / 2, H - 24);
+
+  var src = new Uint32Array(b.getImageData(0, 0, W, H).data.buffer);
+  var grid = document.getElementById('grid');
+  var keys = Object.keys(FQ.ALGORITHMS);
+
+  function addCard(title, pixels, note) {
+    var fig = document.createElement('figure');
+    var cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    cv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer.slice(0)), W, H), 0, 0);
+    var cap = document.createElement('figcaption');
+    cap.textContent = title + (note ? ' · ' + note : '');
+    fig.appendChild(cv); fig.appendChild(cap);
+    grid.appendChild(fig);
+  }
+
+  addCard('原图', src);
+
+  for (var k = 0; k < keys.length; k++) {
+    var algo = keys[k];
+    var built = FQ.buildPerm({ algo: algo, w: W, h: H, seed: 'demo', rounds: 1 });
+    var out = new Uint32Array(W * H);
+    if (algo === 'channel') FQ.applyChannelShift(src, built.channelShift, out);
+    else FQ.applyPerm(src, built.perm, out);
+    addCard(FQ.ALGORITHMS[algo].label, out);
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+# 验收自测产物
+_result.txt
+
+# 本地无头浏览器临时配置目录
+_chromeprofile*/
+_cp*/
+
+# 系统
+.DS_Store
+Thumbs.db

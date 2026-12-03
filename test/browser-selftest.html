@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><title>pixelshuffle · browser selftest</title></head>
+<body>
+<pre id="out">running…</pre>
+<script src="../assets/algorithms.js"></script>
+<script>
+/*
+ * 浏览器内自测：验证 Web Worker 通路、ImageData 往返、Canvas 无损。
+ * 用法（在项目根目录）：
+ *   python test/serve_selftest.py 8788
+ *   浏览器打开 http://127.0.0.1:8788/test/browser-selftest.html
+ * 结果既显示在页面上，也会 POST 到 /__result 并落盘为 _result.txt。
+ */
+(async function () {
+  var log = [];
+  function ok(c, m) { log.push((c ? 'PASS  ' : 'FAIL  ') + m); }
+
+  try {
+    var w = 137, h = 91;
+    var cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    var ctx = cv.getContext('2d');
+    var grd = ctx.createLinearGradient(0, 0, w, h);
+    grd.addColorStop(0, '#123456');
+    grd.addColorStop(1, '#fedcba');
+    ctx.fillStyle = grd;
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#ff0000';
+    ctx.fillRect(10, 10, 30, 30);
+    ctx.fillStyle = '#00ff88';
+    ctx.fillRect(80, 50, 40, 20);
+
+    var src = new Uint32Array(ctx.getImageData(0, 0, w, h).data.buffer);
+
+    var worker = new Worker('../assets/worker.js');
+
+    function run(algo, rounds, direction, data) {
+      return new Promise(function (resolve, reject) {
+        var copy = data.slice();
+        worker.onmessage = function (e) {
+          var m = e.data;
+          if (m.type === 'error') reject(new Error(m.message));
+          else if (m.type === 'done') resolve(new Uint32Array(m.buffer));
+        };
+        worker.onerror = function (e) { reject(new Error(e.message || 'worker error')); };
+        worker.postMessage({
+          type: 'process', w: w, h: h, buffer: copy.buffer,
+          algo: algo, seed: '测试 seed', rounds: rounds, direction: direction
+        }, [copy.buffer]);
+      });
+    }
+
+    var algos = Object.keys(FQ.ALGORITHMS);
+    for (var i = 0; i < algos.length; i++) {
+      var algo = algos[i];
+      var enc = await run(algo, 1, 'encode', src);
+      var dec = await run(algo, 1, 'decode', enc);
+      var diff = -1;
+      for (var j = 0; j < src.length; j++) if (src[j] !== dec[j]) { diff = j; break; }
+      ok(diff === -1, algo + ' worker 往返 diff=' + diff);
+      var changed = false;
+      for (var k = 0; k < src.length; k++) if (src[k] !== enc[k]) { changed = true; break; }
+      ok(changed, algo + ' 混淆确实改变了像素');
+    }
+
+    var roundsList = [2, 3, 5];
+    for (var r = 0; r < roundsList.length; r++) {
+      var enc2 = await run('strong', roundsList[r], 'encode', src);
+      var dec2 = await run('strong', roundsList[r], 'decode', enc2);
+      var same = true;
+      for (var m2 = 0; m2 < src.length; m2++) if (src[m2] !== dec2[m2]) { same = false; break; }
+      ok(same, 'strong rounds=' + roundsList[r] + ' 往返');
+    }
+
+    var id = new ImageData(new Uint8ClampedArray(src.buffer.slice(0)), w, h);
+    ok(id.width === w && id.height === h, 'ImageData 构造');
+
+    var cv2 = document.createElement('canvas');
+    cv2.width = w; cv2.height = h;
+    var c2 = cv2.getContext('2d');
+    c2.putImageData(id, 0, 0);
+    var back = new Uint32Array(c2.getImageData(0, 0, w, h).data.buffer);
+    var same2 = true;
+    for (var n = 0; n < src.length; n++) if (src[n] !== back[n]) { same2 = false; break; }
+    ok(same2, 'canvas put/get 往返无损');
+
+    worker.terminate();
+  } catch (err) {
+    ok(false, '异常: ' + (err && err.message));
+  }
+
+  var fail = 0;
+  for (var q = 0; q < log.length; q++) if (log[q].indexOf('FAIL') === 0) fail++;
+  var text =
+    'RESULT ' + (fail ? 'FAIL(' + fail + ')' : 'ALLPASS(' + log.length + ')') + '\n' + log.join('\n');
+  document.getElementById('out').textContent = text;
+  try {
+    await fetch('/__result', { method: 'POST', body: text });
+  } catch (_e) {
+    /* 非验收环境忽略上报失败 */
+  }
+})();
+</script>
+</body>
+</html>

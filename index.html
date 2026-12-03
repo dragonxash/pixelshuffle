@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>像素置换 · 可逆图片混淆工具</title>
+<meta name="description" content="基于空间填充曲线与随机置换的图片混淆 / 解混淆工具，纯前端 Canvas 处理，不上传服务器，支持 8 种可逆算法与多轮叠加。">
+<meta name="color-scheme" content="light dark">
+<meta property="og:title" content="像素置换 · 可逆图片混淆工具">
+<meta property="og:description" content="纯前端、可逆、不上传。8 种像素置换算法，参数一致即可完整还原。">
+<meta property="og:type" content="website">
+<link rel="stylesheet" href="assets/styles.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232563eb'/%3E%3Cg fill='%23fff'%3E%3Crect x='7' y='7' width='8' height='8' rx='1.5'/%3E%3Crect x='17' y='7' width='8' height='8' rx='1.5' opacity='.65'/%3E%3Crect x='7' y='17' width='8' height='8' rx='1.5' opacity='.65'/%3E%3Crect x='17' y='17' width='8' height='8' rx='1.5'/%3E%3C/g%3E%3C/svg%3E">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="#top">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span>像素置换</span>
+    </a>
+    <nav class="nav" aria-label="主导航">
+      <a href="#tool">工具</a>
+      <a href="#algorithms">算法</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <button class="icon-btn" id="themeToggle" type="button" aria-label="切换深浅色">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <path d="M20.3 15.3A9 9 0 0 1 8.7 3.7 9 9 0 1 0 20.3 15.3z" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </button>
+  </div>
+</header>
+
+<main id="top">
+
+  <section class="hero wrap">
+    <p class="eyebrow">纯本地处理 · 可逆 · 无上传</p>
+    <h1>把图片像素<span>重新排一遍</span></h1>
+    <p class="lede">八种可逆置换算法，让画面在保留像素数据的前提下变得不可读；参数一致即可<strong>逐像素完整还原</strong>。全部计算在浏览器内完成。</p>
+    <ul class="badges">
+      <li>不上传服务器</li>
+      <li>无损 PNG 输出</li>
+      <li>900 万像素以内不降质</li>
+    </ul>
+  </section>
+
+  <section class="wrap" id="tool">
+    <div class="card tool-card">
+
+      <div class="params">
+        <label class="field">
+          <span>混淆算法</span>
+          <select id="algoSelect"></select>
+        </label>
+        <label class="field">
+          <span>密码 / 种子</span>
+          <input id="seedInput" type="text" autocomplete="off" spellcheck="false" placeholder="可留空，密码模式建议填写">
+        </label>
+        <label class="field field-narrow">
+          <span>轮数</span>
+          <input id="roundInput" type="number" min="1" max="5" step="1" value="1">
+        </label>
+      </div>
+
+      <p class="hint" id="algoHint"></p>
+
+      <div class="stage">
+        <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="选择或拖入图片">
+          <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M3.5 15v3A2.5 2.5 0 0 0 6 20.5h12a2.5 2.5 0 0 0 2.5-2.5v-3" stroke-linecap="round"/>
+          </svg>
+          <strong>点击选择，或把图片拖到这里</strong>
+          <small>支持浏览器可解码的格式；超过 900 万像素或单边 4000 像素会自动等比缩小并提示</small>
+        </div>
+
+        <div class="preview" id="previewWrap" hidden>
+          <canvas id="canvas"></canvas>
+          <span class="tag" id="previewTag">原图</span>
+        </div>
+
+        <div class="progress" id="progressWrap" hidden>
+          <div class="bar"><i id="progressBar"></i></div>
+          <div class="progress-row">
+            <span id="progressNote">处理中…</span>
+            <button class="link-btn" id="cancelBtn" type="button">取消</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <input id="fileInput" type="file" accept="image/*" hidden>
+        <button class="btn primary" id="pickBtn" type="button">选择图片</button>
+        <button class="btn" id="sampleBtn" type="button">载入示例</button>
+        <button class="btn" id="encodeBtn" type="button" disabled>混淆</button>
+        <button class="btn" id="decodeBtn" type="button" disabled>解混淆</button>
+        <button class="btn ghost" id="restoreBtn" type="button" disabled>还原</button>
+        <a class="btn download" id="downloadBtn" hidden download="image.png">下载 PNG</a>
+      </div>
+
+      <p class="meta" id="meta">等待图片。混淆与解混淆都在本机完成，不会产生任何网络请求。</p>
+    </div>
+  </section>
+
+  <section class="wrap section" id="algorithms">
+    <h2>八种算法怎么选</h2>
+    <p class="section-lede">除通道模式外，所有算法都是同一套双射置换表的不同生成方式：混淆用 <code>out[i] = src[perm[i]]</code>，解混淆用 <code>out[perm[i]] = src[i]</code>。可逆性由双射保证，不依赖任何容错。</p>
+    <div class="algo-grid" id="algoGrid"></div>
+    <div class="note">
+      <h3>关于「解不开」</h3>
+      <p>九成失败不是算法问题，而是参数不一致或图片被二次处理。算法、种子、轮数三者必须完全一致；图片若被微信、论坛、截图工具重新编码过，像素值已被改写，任何置换都无法还原。要长期保存，请用本页导出的无损 PNG。</p>
+    </div>
+  </section>
+
+  <section class="wrap section" id="faq">
+    <h2>常见问题</h2>
+    <div class="faq">
+      <details>
+        <summary>图片会被上传吗？</summary>
+        <p>不会。页面没有任何后端接口，图片经 <code>createImageBitmap</code> 读入后交给 Canvas 与 Web Worker 处理，网络面板全程无请求。</p>
+      </details>
+      <details>
+        <summary>为什么解混淆后不是 100% 原图？</summary>
+        <p>只有一种可能：中间环节改动了像素。JPEG 有损压缩、截图缩放、平台压缩都会改变像素值，此时映射关系已被破坏。用 PNG 传递或保存即可完全还原。</p>
+      </details>
+      <details>
+        <summary>轮数是什么意思？</summary>
+        <p>把同一次置换连续叠加。轮数 3 表示 <code>perm³</code>，解混淆时用同样的轮数即可抵消。轮数越高扩散越彻底，耗时线性增加。</p>
+      </details>
+      <details>
+        <summary>这算加密吗？</summary>
+        <p>不算。它是可逆混淆，用于阻挡肉眼与常规缩略图识别，不提供密码学强度。真正需要保密的内容请使用 AES 等加密方案。</p>
+      </details>
+      <details>
+        <summary>为什么通道模式的画面结构还看得出来？</summary>
+        <p>通道模式只交换 R/G/B 三个颜色通道，不改像素位置，所以轮廓保留、颜色错位。要隐藏内容请改用位置类算法，或选择「强混合」。</p>
+      </details>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <p>像素置换 · 可逆图片混淆工具</p>
+    <p class="muted">MIT License · 静态页面，无统计、无广告、无外部依赖</p>
+  </div>
+</footer>
+
+<script src="assets/algorithms.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
