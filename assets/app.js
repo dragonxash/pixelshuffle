@@ -1155,6 +1155,15 @@
     }, 'image/png');
   });
 
+  /* 底部外链：WebView 内不放行外部导航，改由系统浏览器打开 */
+  var repoLink = document.getElementById('repoLink');
+  if (repoLink && hasAndroidBridge() && window.PSAndroid.openExternal) {
+    repoLink.addEventListener('click', function (e) {
+      e.preventDefault();
+      window.PSAndroid.openExternal(repoLink.href);
+    });
+  }
+
   updateActionLabels();
   refreshButtons();
 })();

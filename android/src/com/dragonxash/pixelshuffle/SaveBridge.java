@@ -64,4 +64,10 @@ class SaveBridge {
     public void showToast(String message) {
         host.showToast(message);
     }
+
+    /** 页面里的外链在 WebView 内会被拦截，交给系统浏览器打开 */
+    @JavascriptInterface
+    public void openExternal(String url) {
+        host.openExternal(url);
+    }
 }

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><title>footer probe</title></head>
+<body>
+<pre id="out">probing…</pre>
+<iframe id="frame" src="../pixelshuffle-offline.html" width="900" height="900" style="border:0"></iframe>
+<script>
+/* 测量底部外链按钮：是否可见、尺寸是否合理、链接与文案是否正确 */
+(function () {
+  var frame = document.getElementById('frame');
+
+  function send(text) {
+    document.getElementById('out').textContent = text;
+    fetch('http://127.0.0.1:8788/__result', { method: 'POST', body: text }).catch(function () {});
+  }
+
+  frame.addEventListener('load', function () {
+    setTimeout(function () {
+      try {
+        var doc = frame.contentDocument;
+        var win = frame.contentWindow;
+        if (!doc) { send('RESULT no-content-document'); return; }
+
+        var link = doc.getElementById('repoLink');
+        if (!link) { send('RESULT FAIL 找不到 #repoLink'); return; }
+
+        var r = link.getBoundingClientRect();
+        var style = win.getComputedStyle(link);
+        var footer = doc.querySelector('.site-footer');
+        var fr = footer.getBoundingClientRect();
+
+        var lines = [
+          'RESULT',
+          'width=' + Math.round(r.width),
+          'height=' + Math.round(r.height),
+          'display=' + style.display,
+          'text=' + link.textContent.trim(),
+          'href=' + link.getAttribute('href'),
+          'target=' + link.getAttribute('target'),
+          'footerBottom=' + Math.round(fr.bottom),
+          'pageBottom=' + Math.round(doc.body.scrollHeight),
+          'hasIcon=' + !!link.querySelector('svg')
+        ];
+
+        var pass = r.width > 100 && r.height >= 34 && style.display !== 'none' &&
+          link.getAttribute('href').indexOf('github.com/dragonxash/pixelshuffle') >= 0 &&
+          !!link.querySelector('svg');
+        lines.push(pass ? 'ALLPASS' : 'FAIL');
+        send(lines.join('\n'));
+      } catch (err) {
+        send('RESULT error ' + (err && err.message ? err.message : String(err)));
+      }
+    }, 600);
+  });
+})();
+</script>
+</body>
+</html>

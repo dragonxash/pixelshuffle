@@ -5,7 +5,7 @@
 纯前端实现，无后端、无第三方依赖。所有计算在设备本地完成，图片不会离开手机或电脑。
 
 - 网页版：<https://dragonxash.github.io/pixelshuffle/>
-- 安卓安装包：[`dist/pixelshuffle-1.3.apk`](dist/pixelshuffle-1.3.apk)
+- 安卓安装包：[`dist/pixelshuffle-1.4.apk`](dist/pixelshuffle-1.4.apk)
 - 离线单文件：[`pixelshuffle-offline.html`](pixelshuffle-offline.html)
 
 ## 三种用法
@@ -27,13 +27,13 @@
 
 | 形态 | 说明 |
 | --- | --- |
-| `dist/pixelshuffle-1.3.apk` | WebView 壳 + 内联页面，约 45 KB，`minSdk 24`（Android 7.0+），不联网。仅 Android 9 及以下保存到相册时需要存储权限；Android 10+ 零权限 |
+| `dist/pixelshuffle-1.4.apk` | WebView 壳 + 内联页面，约 49 KB，`minSdk 24`（Android 7.0+），不联网。仅 Android 9 及以下保存到相册时需要存储权限；Android 10+ 零权限 |
 | `pixelshuffle-offline.html` | 单个 HTML 文件，内联全部 CSS/JS 与 Worker，任何设备双击/打开即用，无需联网 |
 
 APK 通过 adb 安装：
 
 ```sh
-adb install -r dist/pixelshuffle-1.3.apk
+adb install -r dist/pixelshuffle-1.4.apk
 ```
 
 或将 APK 传到手机后点击安装，需在系统设置中允许「安装未知来源应用」。APK 使用 debug 证书签名，仅供自用与内部分发。
@@ -129,6 +129,7 @@ node test/roundtrip.mjs
 | `batch-probe.html` | 批量端到端：构造两张 PNG 触发 drop，验证队列计数与完成状态 |
 | `single-probe.html` | 单图回归：确认批量分流没有破坏原有单图流程 |
 | `click-probe.html` | 「选择图片」按钮的点击链路，断言 input 未被 `display:none` 隐藏 |
+| `footer-probe.html` | 量测底部 GitHub 外链按钮的尺寸、链接与图标 |
 
 ZIP 写入器另有独立测试，用 Python 的 `zipfile` 做外部校验：
 

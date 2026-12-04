@@ -645,14 +645,24 @@ code {
 .footer-inner {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 14px;
   font-size: 13px;
 }
 
-.footer-inner p { margin: 0; }
+.footer-text p { margin: 0; }
 .muted { color: var(--text-3); font-size: 12.5px; }
+
+.footer-link {
+  height: 36px;
+  padding: 0 14px;
+  font-size: 13px;
+  gap: 8px;
+  flex: none;
+}
+
+.footer-link svg { flex: none; }
 
 /* ---------- responsive ---------- */
 

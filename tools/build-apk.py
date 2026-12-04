@@ -21,7 +21,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ANDROID = os.path.join(ROOT, "android")
 BUILD = os.path.join(ANDROID, "build")
 DIST = os.path.join(ROOT, "dist")
-VERSION = "1.3"
+VERSION = "1.4"
 DENSITIES = {
     "mdpi": 48,
     "hdpi": 72,
